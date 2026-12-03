@@ -1,6 +1,7 @@
 # Σcholar Lineage Studio（溯文）· 证据可追溯的协作综述工作台
 
 [![Pylint](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml)
+[![Tests](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
 
@@ -61,7 +62,7 @@ python scripts/launch.py          # 首次自动灌入演示语料并启动
 
 ## 快速开始
 
-**环境**：Python 3.8+ 与 Flask ≥ 3.0（CI 在 3.10 / 3.11 / 3.12 上做静态检查）。
+**环境**：Python 3.8+ 与 Flask ≥ 3.0（CI 在 3.10 / 3.11 / 3.12 上做静态检查，在 3.10 / 3.12 上跑测试）。
 
 ```bash
 # 1. 安装依赖（仅 Flask）
@@ -266,18 +267,19 @@ Content-Type: application/json
 ## 测试与持续集成
 
 ```bash
-# 20 项测试：19 项 Flask + SQLite 隔离回归，1 项真实进程 / HTTP 冒烟
+# 29 项测试：28 项 Flask + SQLite 隔离回归，1 项真实进程 / HTTP 冒烟
 python -m unittest discover -s web/tests -v
 ```
 
-覆盖范围：分支隔离、无关 / 相同修改合并、三种冲突解决、审核门槛与失效、内联评论、章节与段落投影、删除侧冲突、标签不可变性、回滚保护、摘录硬闸门。
+覆盖范围：分支隔离、无关 / 相同修改合并、三种冲突解决、审核门槛与失效、内联评论、章节与段落投影、删除侧冲突、标签不可变性、回滚保护、摘录硬闸门、核验撤回与审计留痕、分支差异端点、题录导入与去重、导出与导出前校验、健康检查与备份恢复。
 
 测试使用临时 `REVIEWGIT_DB` 与 Flask `test_client()`，不会改写正式演示数据库；HTTP 冒烟测试会断言正式库 SHA-256 不变。
 
-CI 只做静态检查（GitHub Actions）：
+CI（GitHub Actions）在每次 push 与 PR 上跑两条工作流：
 
 | 工作流 | 内容 |
 |---|---|
+| Tests | Python 3.10 / 3.12，运行全部 29 项测试（含真实进程 HTTP 冒烟） |
 | Pylint | Python 3.10 / 3.11 / 3.12，`.pylintrc` 只保留 E / W 级问题，风格项交给代码评审 |
 
 > 测试**没有**调用真实 LLM，不等于模型输出质量或账号连通性验收；HTTP 页面可达也不等于完成了人工视觉或浏览器兼容性验收。
@@ -290,7 +292,8 @@ reviewgit/
 ├── README.md                        # 本文件
 ├── LICENSE                          # MIT
 ├── .pylintrc                        # CI 静态检查配置
-├── .github/workflows/pylint.yml     # GitHub Actions
+├── .github/workflows/pylint.yml     # CI：静态检查
+├── .github/workflows/tests.yml      # CI：29 项测试（含 HTTP 冒烟）
 ├── references/
 │   ├── extraction-template.md       # 统一提取模板
 │   ├── evidence-card-spec.md        # 证据卡片与逐字摘录规范
