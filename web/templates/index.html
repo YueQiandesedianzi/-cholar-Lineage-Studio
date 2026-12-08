@@ -1988,7 +1988,13 @@ async function showTag(id) {
 
 bindIdentities();
 bindCardToolbar();
-guard(async () => { await Promise.all([loadPapers(), loadTemplates(), loadCards(), loadSections()]); });
+const openOutline = window.location.hash === '#overview';
+if (openOutline) $('#tab-outline').click();
+guard(async () => {
+  const tasks = [loadPapers(), loadTemplates(), loadCards()];
+  if (!openOutline) tasks.push(loadSections());
+  await Promise.all(tasks);
+});
 guard(loadCollaboration);
 </script>
 </body>

@@ -62,6 +62,9 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                             time.sleep(0.1)
                     self.assertTrue(ready, "启动失败：" + Path(log_path).read_text(encoding="utf-8", errors="replace"))
                     self.assertNotEqual(environment["REVIEWGIT_DB"], str(formal_db))
+                    with urllib.request.urlopen(self.base_url + "/api/ready", timeout=1) as response:
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+                        self.assertEqual(json.load(response), {"service": "reviewgit", "status": "ready"})
 
                     branches = self.request("/api/branches")
                     main = next(branch for branch in branches if branch["name"] == "main")

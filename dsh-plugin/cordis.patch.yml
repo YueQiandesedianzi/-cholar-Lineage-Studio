@@ -1,0 +1,3 @@
+- insert:
+    - id: reviewgit-workbench
+      name: '@local/reviewgit-workbench'

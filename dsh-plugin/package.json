@@ -1,0 +1,9 @@
+{
+  "name": "@local/reviewgit-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "在 DeepSeek Harness 中打开 ReviewGit 项目总览",
+  "exports": {".": "./index.js", "./client": "./client.js"},
+  "dsh": {"bundle": {"patch": "./cordis.patch.yml"}, "client": {"platform": "web", "immediately": true}}
+}

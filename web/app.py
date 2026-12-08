@@ -174,6 +174,14 @@ def index():
     return render_template("index.html")
 
 
+@app.get("/api/ready")
+def ready():
+    """Identify a running ReviewGit service for the DSH launcher."""
+    response = jsonify(service="reviewgit", status="ready")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ---------- 文献 ----------
 @app.route("/api/papers", methods=["GET"])
 def list_papers():
