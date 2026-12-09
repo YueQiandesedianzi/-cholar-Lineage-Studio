@@ -17,6 +17,7 @@ PACKAGE_FILES = (
     "assets/division-of-labor-log-template.md", "assets/evidence-card-template.md",
     "assets/review-outline-template.md", "assets/reviewgit-structure.png",
     "docs/workbench-reference.md", "docs/assets/evidence-overview.webp", "docs/assets/evidence-pdf.webp",
+    "docs/assets/reviewgit-architecture-roles.svg",
     "dsh-plugin/client.js", "dsh-plugin/cordis.patch.yml", "dsh-plugin/index.js", "dsh-plugin/package.json",
     "references/evidence-card-spec.md", "references/extraction-template.md",
     "references/git-workflow.md", "references/roles.md",
