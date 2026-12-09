@@ -1516,6 +1516,8 @@ ER  -
     def test_health_reports_schema_version_and_checks(self):
         health = self.api_json("GET", "/api/health")
         self.assertEqual(health["status"], "ok")
+        self.assertNotIn("db_path", health)
+        self.assertNotIn(json.dumps(self.db_path), json.dumps(health))
         self.assertEqual(health["schema_version"], 1)
         self.assertEqual(health["expected_schema_version"], 1)
         self.assertIn("papers", health["counts"])
@@ -1531,6 +1533,70 @@ ER  -
         with self.app_module.app.app_context():
             version = self.app_module.schema_version(self.app_module.get_db())
         self.assertEqual(version, 1)
+
+    def test_public_demo_failed_report_retry_review_merge_and_history(self):
+        endpoint = "/demo/state"
+        data = self.api_json("GET", endpoint)
+        self.assertEqual(len(data["sample"]["papers"]), 3)
+        self.assertEqual(data["sample"]["cards"], [])
+        with self.client.get("/demo/") as index:
+            self.assertEqual(index.status_code, 200)
+        self.assertEqual(self.client.get("/demo/assets/fixtures.py").status_code, 404)
+        self.assertEqual(self.client.get("/demo/pdf/nonexistent.pdf").status_code, 404)
+        with self.client.get("/demo/pdf/strength.pdf") as source:
+            self.assertEqual(source.mimetype, "application/pdf")
+            self.assertIn(b"Test temperature: 23 C", source.get_data())
+        with self.client.post(endpoint, json={"revision": 0, "action": "extract"}) as blocked:
+            self.assertEqual(blocked.status_code, 403)
+        with self.client.get(endpoint, environ_overrides={"REMOTE_ADDR": "192.0.2.10"}) as blocked:
+            self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(self.api_json("GET", endpoint)["state"]["revision"], 0)
+
+        def act(role, action, expected=200, **fields):
+            nonlocal data
+            payload = dict(role=role, action=action, revision=data["state"]["revision"], **fields)
+            reply = self.api_json("POST", endpoint, expected=expected, json=payload,
+                                  headers={"Origin": "http://localhost"})
+            if expected == 200:
+                data = reply
+            return reply
+
+        act("author", "extract")
+        jobs = {row["id"]: row["status"] for row in data["modelState"]["papers"]}
+        self.assertEqual(jobs, {"strength": "complete", "retention": "failed", "transition": "complete"})
+        first_cards = [card for card in data["sample"]["cards"] if card["paper"] == "strength"]
+        act("author", "extract", paper="retention")
+        self.assertEqual([card for card in data["sample"]["cards"] if card["paper"] == "strength"], first_cards)
+        self.assertEqual(len(data["sample"]["cards"]), 9)
+
+        act("author", "bind", claim="strength", card="strength-results")
+        act("author", "submit")
+        act("owner", "merge", expected=422)
+        self.assertIn("23 °C", act("reviewer", "approve", expected=422)["error"])
+        act("reviewer", "return")
+
+        def verify_merge():
+            act("author", "submit")
+            for claim, rows in data["state"]["checks"].items():
+                for row in rows:
+                    act("reviewer", "verify", claim=claim, item=row["id"])
+            act("reviewer", "approve")
+            act("owner", "merge")
+
+        for paper in data["sample"]["papers"]:
+            key = paper["id"]
+            if key != "strength":
+                act("author", "bind", claim=key, card=f"{key}-results")
+            act("author", "bind", claim=key, card=f"{key}-conditions")
+        verify_merge()
+        first = data["state"]["versions"][0]
+        act("author", "revise")
+        act("author", "bind", claim="strength", card="strength-method")
+        verify_merge()
+        versions = self.api_json("GET", endpoint)["state"]["versions"]
+        self.assertEqual(versions[0], first)
+        self.assertNotIn("strength-method", first["bindings"]["strength"])
+        self.assertIn("strength-method", versions[1]["bindings"]["strength"])
 
     def test_backup_download_and_restore_roundtrip(self):
         excerpt = "Backup roundtrip sentence."

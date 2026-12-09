@@ -11,21 +11,33 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDED_DIRS = {"__pycache__", ".git", "dist"}
-EXCLUDED_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".pyc", ".pyo"}
+PACKAGE_FILES = (
+    ".gitignore", ".github/workflows/pylint.yml", ".github/workflows/tests.yml", ".pylintrc",
+    "LICENSE", "README.md", "SKILL.md",
+    "assets/division-of-labor-log-template.md", "assets/evidence-card-template.md",
+    "assets/review-outline-template.md", "assets/reviewgit-structure.png",
+    "dsh-plugin/client.js", "dsh-plugin/cordis.patch.yml", "dsh-plugin/index.js", "dsh-plugin/package.json",
+    "references/evidence-card-spec.md", "references/extraction-template.md",
+    "references/git-workflow.md", "references/roles.md",
+    "scripts/launch.py", "scripts/package.py",
+    "web/app.py", "web/collaboration.py", "web/exporter.py", "web/importer.py",
+    "web/requirements.txt", "web/seed.py", "web/templates/index.html",
+    "web/tests/test_collaboration.py", "web/tests/test_http_smoke.py",
+    "web/evidence_demo/__init__.py", "web/evidence_demo/fixtures.py",
+    "web/evidence_demo/static/index.html", "web/evidence_demo/static/style.css",
+    "web/evidence_demo/static/app.mjs", "web/evidence_demo/static/candidate_groups.mjs",
+    "web/evidence_demo/static/vendor/LICENSE", "web/evidence_demo/static/vendor/pdf.min.mjs",
+    "web/evidence_demo/static/vendor/pdf.worker.min.mjs",
+)
 
 
 def source_files():
     files = []
-    for path in ROOT.rglob("*"):
-        relative = path.relative_to(ROOT)
-        if not path.is_file() or any(part in EXCLUDED_DIRS for part in relative.parts):
-            continue
-        name = path.name.lower()
-        if path.suffix.lower() in EXCLUDED_SUFFIXES:
-            continue
-        if name.endswith((".db-wal", ".db-journal", ".sqlite-wal", ".sqlite-journal")):
-            continue
+    for filename in PACKAGE_FILES:
+        relative = Path(filename)
+        path = ROOT / relative
+        if not path.is_file() or path.resolve() != path:
+            raise RuntimeError(f"分发源文件缺失或指向外部位置：{filename}")
         files.append((path, relative))
     return sorted(files, key=lambda item: item[1].as_posix())
 
@@ -38,6 +50,10 @@ def package(output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
     unpacked = output_dir / "reviewgit-plugin"
     archive = output_dir / "reviewgit-plugin.zip"
+    expected_paths = {Path("reviewgit") / relative for _, relative in files} | {Path("README.md")}
+    if archive.is_symlink() or unpacked.is_symlink() or any(path.is_symlink() or
+            (path.is_file() and path.relative_to(unpacked) not in expected_paths) for path in unpacked.rglob("*")):
+        raise RuntimeError("解压副本含有清单外的内容。请指定空的输出目录。")
     entries = []
     for source, relative in files:
         destination = unpacked / "reviewgit" / relative

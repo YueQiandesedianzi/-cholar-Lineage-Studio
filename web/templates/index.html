@@ -164,6 +164,7 @@
 <header>
   <h1>Σcholar Lineage Studio</h1>
   <span class="tag">导入 → 提取 → 核验 → 框架 → 分支/审核/合并/版本 · AI 提取为 Mock</span>
+  <a href="/demo/#overview" style="color:#d4e4ff">证据链演示</a>
   <span class="identity" title="用于提交作者 / 分支负责人 / 操作人；审核人单独填写">
     当前身份
     <input id="me" placeholder="你的名字" autocomplete="off" aria-label="当前身份（提交作者）">
@@ -1548,7 +1549,6 @@ async function loadHealth() {
     .map(key => `  · ${key}: ${counts[key] === null ? '（尚未创建）' : counts[key]}`).join('\n');
   box.innerHTML = `<div class="hint">
     <b>状态：${esc(health.status === 'ok' ? '正常' : '需要留意')}</b>　·　结构版本 ${health.schema_version}/${health.expected_schema_version}
-    <div class="muted">数据库：${esc(health.db_path)}</div>
     <pre class="code">${esc(rows)}</pre>
     <ul class="result-list">${health.checks.map(item =>
       `<li>${item.ok ? '✅' : (item.severity === 'error' ? '❌' : 'ℹ️')} ${esc(item.name)}${item.detail ? ' —— ' + esc(item.detail) : ''}</li>`).join('')}</ul>
