@@ -10,7 +10,7 @@
 它按通用 AI 技能目录组织（`SKILL.md` + `references/` + `assets/`），可复制给支持该目录结构的 AI 助手使用；也自带一个零构建的 Flask + SQLite Web 界面，可直接在本机跑起来。
 
 > **Σcholar Lineage Studio（溯文）** 是对外品牌；技术包名与协作 API 保持 `ReviewGit` 兼容。
-> 本目录是**规范版插件与继续开发目录**，不回写早期原型。它不是 DSH 原生 bundle，**不依赖 Git 二进制**。
+> 本目录是**规范版插件与继续开发目录**，**不依赖 Git 二进制**。可通过 `dsh-plugin/` 在 DeepSeek Harness 中打开工作台。
 
 ```bash
 python -m pip install -r web/requirements.txt
@@ -84,6 +84,12 @@ python scripts/launch.py --host 0.0.0.0  # 换监听地址（默认 127.0.0.1）
 | `REVIEWGIT_DB` | 指定 SQLite 文件路径 | `web/reviewgit.db` |
 
 > ⚠️ `--seed` 会**删除并重建**目标数据库（包括你手工建立的卡片与协作历史）。请在测试副本上使用；分发包默认不含数据库。
+
+### 在 DeepSeek Harness 中打开
+
+在 DSH 的「插件」中添加并启用本仓库的 `dsh-plugin/` 本地包。在 DSH 会话中点击「打开 ReviewGit」，入口会先检查本机服务，再打开综述框架或切回已有的 ReviewGit 标签。停机时，入口会显示启动命令，恢复服务后点击「重新检查并打开」即可。
+
+入口默认使用 `127.0.0.1:5000`。如果通过 `python scripts/launch.py --port 8000` 启动，请在启动 DSH 的环境中将 `REVIEWGIT_DSH_PORT` 设为 `8000`。
 
 ## 界面工作流
 
