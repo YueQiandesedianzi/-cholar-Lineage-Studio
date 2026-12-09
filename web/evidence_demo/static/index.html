@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReviewGit · 证据链演示</title>
+  <link rel="stylesheet" href="/demo/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="bar">
+      <strong>ReviewGit</strong>
+      <nav aria-label="工作区">
+        <button id="mywork">我的工作</button>
+        <button id="overview" aria-current="page">项目总览</button>
+        <a href="/">完整工作台</a>
+      </nav>
+      <label class="identity">演示角色
+        <select id="role">
+          <option value="author">章节成员</option>
+          <option value="reviewer">审核人</option>
+          <option value="owner">负责人</option>
+        </select>
+      </label>
+    </div>
+  </header>
+  <main id="main"><p role="status">正在读取证据链演示…</p></main>
+  <dialog id="pdfdialog" aria-labelledby="pdftitle">
+    <div class="dialogbar"><strong id="pdftitle"></strong><button type="button" id="closepdf">返回论断</button></div>
+    <div id="pdfbody"></div>
+  </dialog>
+  <script type="module" src="/demo/assets/app.mjs"></script>
+</body>
+</html>

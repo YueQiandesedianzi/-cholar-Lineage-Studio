@@ -15,6 +15,7 @@ from urllib.parse import quote
 from flask import Flask, Response, g, jsonify, request, render_template
 
 from collaboration import COLLABORATION_SCHEMA, record_audit, register_collaboration
+from evidence_demo import build_blueprint
 from exporter import build_csv, build_markdown, find_substring_violations
 from importer import clean_entry, dedupe_key, fetch_crossref, parse_bibtex, parse_doi_lines, parse_ris
 
@@ -165,6 +166,7 @@ def mock_extract(paper_text, fields):
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = BACKUP_MAX_BYTES + 1024 * 1024  # 备份恢复上传上限
 app.teardown_appcontext(close_db)
+app.register_blueprint(build_blueprint(get_db))
 init_db()
 
 
@@ -468,7 +470,6 @@ def health():
         "status": "ok" if all(item["ok"] for item in checks if item["severity"] == "error") else "warn",
         "schema_version": schema_version(db),
         "expected_schema_version": SCHEMA_VERSION,
-        "db_path": DB_PATH,
         "counts": counts,
         "checks": checks,
         "generated_at": datetime.now().isoformat(timespec="seconds"),

@@ -20,7 +20,7 @@ async function statusResource(request) {
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       const health = await response.json().catch(() => null);
       if (health?.service === 'reviewgit' && health.status === 'ready') {
-        return Response.json({ status: 'ready', overviewUrl: `${origin}/#overview` }, { headers });
+        return Response.json({ status: 'ready', overviewUrl: `${origin}/demo/#overview` }, { headers });
       }
     }
   } catch {
