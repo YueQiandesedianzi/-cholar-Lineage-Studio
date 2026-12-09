@@ -67,3 +67,7 @@ python -m unittest discover -s web/tests -v
 ```
 
 测试覆盖逐项补证、单篇重试、审批和版本回查、核心协作 API 与真实 HTTP 启动。项目采用 [MIT](LICENSE)，内置 PDF.js 查看器采用 [Apache-2.0](web/evidence_demo/static/vendor/LICENSE)。
+
+## 致谢
+
+感谢玻尔（Bohrium）为 ReviewGit 提供模型 Token 支持。
