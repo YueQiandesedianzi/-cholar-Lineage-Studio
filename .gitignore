@@ -1,9 +1,11 @@
 # 本地 SQLite 数据库与日志
-web/*.db
-web/*.db-*
-web/*.sqlite
-web/*.sqlite3
-web/*.sqlite-*
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+node_modules/
 
 # Python 缓存
 __pycache__/

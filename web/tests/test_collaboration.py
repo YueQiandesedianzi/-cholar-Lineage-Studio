@@ -19,6 +19,7 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1190,6 +1191,53 @@ class CollaborationApiTest(unittest.TestCase):
         self.assert_error(self.client.post(url + "/reviews", json={
             "reviewer": "editor", "verdict": "approve", "signature": signature}), 409)
         self.assertFalse(self.api_json("GET", url)["reviews"])
+
+    def test_repair_is_offline_explicit_and_never_overwrites(self):
+        base = self.main()["head_commit_id"]
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.execute("UPDATE sections SET title='only in live' WHERE id=1")
+            db.execute("INSERT INTO sections(title,ord) VALUES ('extra',999)")
+            db.commit()
+        finally:
+            db.close()
+        with open(self.db_path, "rb") as file:
+            original = file.read()
+        script = os.path.join(WEB_DIR, "reconcile.py")
+        out = self.db_path + ".repaired"
+
+        def run(*extra):
+            return subprocess.run([sys.executable, script, self.db_path, *extra],
+                                  check=False, capture_output=True)
+
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)["differences"]), 2)
+        self.assertFalse(os.path.exists(out))
+        repaired = run("--adopt-live-copy", out)
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertTrue(json.loads(repaired.stdout)["ok"])
+        copy = sqlite3.connect(out)
+        try:
+            parent, snapshot = copy.execute(
+                "SELECT parent_commit_id,snapshot_json FROM commits ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            self.assertEqual(parent, base)
+            self.assertEqual(json.loads(snapshot)["structure:1"]["content"]["title"], "only in live")
+        finally:
+            copy.close()
+        self.assertEqual(run("--adopt-live-copy", out).returncode, 2)
+        self.assertEqual(run("--adopt-live-copy", self.db_path).returncode, 2)
+        with open(self.db_path, "rb") as file:
+            self.assertEqual(original, file.read())
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.execute("DELETE FROM sections WHERE id=1")
+            db.commit()
+        finally:
+            db.close()
+        self.assertEqual(run("--adopt-live-copy", out + ".unsafe").returncode, 2)
+        self.assertFalse(os.path.exists(out + ".unsafe"))
 
     def test_empty_outline_stays_empty_after_restart(self):
         self.main()
