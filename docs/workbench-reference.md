@@ -4,9 +4,9 @@
 
 ## 系统结构
 
-![本地工作台、证据卡片与版本协作架构示意](../assets/reviewgit-structure.png)
+浏览器和 DSH 都打开同一个本机 Flask 服务。浏览器保存未送审的草稿，SQLite 保存项目、协作历史和团队缓存。团队模式按需向私有仓库发布选定内容和审核记录。[产品流程图与模块说明](product.md) · [团队共享范围](team-sync.md) · [备份与升级](data-safety.md)
 
-工作台使用 Flask 与 SQLite，协作历史以 ChangeUnit 保存。上述插画对应初版设计，下面的状态一览与 API 表描述当前实现。
+[日常工作台](#日常工作台) · [维护工具](#维护工具) · [合成 PDF 示例](#合成-pdf-示例) · [REST API](#rest-api) · [测试](#测试与持续集成) · [打包](#打包与分发)
 
 ## 日常工作台
 
@@ -15,7 +15,7 @@
 - 浏览器草稿按资料库与署名区分。关闭隐私模式、清除站点数据或切换端口前下载草稿。数据库备份不含这些草稿。
 - 选一章，在正文光标处插入 `[证据 #1]` 一类的标记。送审前确认所引证据已核验并挂在本章。再修改时，旧批准不计入新提交。
 - 本机模式提交审核在同一事务内创建本地分支、正文提交、审稿单和重试回执。请求失败时原草稿保留。已送审的保存位置是本地项目。
-- 审核人点击「审核通过」后才可合入。审核页只为本工作台发起的单块正文提供简化界面。复杂冲突和多项变更使用维护工具。
+- 审核人点击「审核通过」后才可合入。审核页只为本工作台发起的单块正文提供简化界面。团队同段冲突由原作者在「审核」中对照修订。本机分支的复杂冲突和多项变更使用维护工具。
 - 当前团队稿与按提交编号导出的正文不包含未合入草稿。旧版直接在主干建立的正文块可能没有引用指纹，交付前请额外核对。
 
 [界面与分工](product.md) · [数据保护、升级与回退](data-safety.md)
@@ -68,13 +68,13 @@
 6. 合并到 `main` 后卡片列表才反映源分支的变更；标签可固定任意主干提交的快照。
 7. 在主干提交历史中「回滚此提交」；若该单元后来又被修改，回滚会返回冲突错误而不会静默覆盖。
 
-## 特性
+## 维护工具与协作内核
 
 **证据链**
 
 - **题录导入**：粘贴 BibTeX / RIS，或一行一个 DOI（Crossref 联网补全，失败会列出待手工补全项）；按 DOI 或标题自动去重。也支持单篇手工录入标题与摘要。
 - **批量提取**：多选文献 + 一个模板顺序提取，带进度与逐条失败汇总。
-- **文献与模板建库**：按标题、作者、年份、DOI、摘要建立文献；自定义字段模板并选择生效口径。当前以摘要作为演示全文，**不冒充 PDF 全文解析**。
+- **文献与模板建库**：按标题、作者、年份、DOI、摘要建立文献；自定义字段模板并选择生效口径。手工导入流程使用摘要。日常工作台另支持 Zotero 已索引的 PDF 文字。
 - **证据卡片与章节组织**：区分论断与逐字摘录，记录来源、状态与自定义字段；支持通过、驳回、修订，以及把已核验卡片挂到章节。
 - **原文摘录硬闸门**：人工通过与修订核验会检查摘录是否为原文子串；向 `main` 合并时**再次**检查所有已核验卡片——未通过原文校验的摘录不能被标为已核验。
 
@@ -98,7 +98,7 @@
 - **自包含、可移植**：运行时路径由 `__file__` 推导，可用 `REVIEWGIT_DB` 指向任意数据库；分发包不含数据库或缓存。
 - **零构建前端**：原生 HTML / CSS / JS 单页，无 npm、无构建步骤、无外部 CDN。
 
-> 为什么不用 Git 二进制？综述的编辑对象是**结构化卡片与文稿块**，不是普通文件。字符级 diff 无法回答"这个数字被谁改成多少"，因此协作层自建 `ChangeUnit` + 三方合并，以单元为单位判定冲突。
+本机协作层按 `ChangeUnit` 进行三方合并，可以定位到字段与正文块。团队同步通过 Dulwich 读写私有仓库，成员无需安装 Git 命令行。
 
 ## 核心概念：ChangeUnit
 
@@ -230,23 +230,27 @@ Content-Type: application/json
 - Tag 只能指向 `main` 直接拥有的提交，重名会被拒绝；Revert 是带 `reverts_commit_id` 的新提交。
 - `main` 的 `cards / sections / blocks` 是活动投影；非 `main` 提交不会提前修改这些表。
 
-## 当前状态一览
+## 合成 PDF 示例
 
-| 能力 | 状态 |
-|---|---|
-| 文献 / 模板 / 提取 / 核验 / 章节 / 卡片挂载 | ✅ 已实现（提取为 Mock 规则） |
-| 逐字摘录硬闸门（提取时与合并时双重校验） | ✅ 已实现 |
-| ChangeUnit 分支 / 提交 / MR / 审核评论 | ✅ 已实现（本地单项目） |
-| 三方合并 / 三选一冲突解决 / 标签 / 回滚 / 审计 | ✅ 已实现 |
-| 公开证据链演示 · 补证 / 审核 / PDF 原文回查 | ✅ 已实现（本地合成样本） |
-| 真实 LLM Provider（替换 `mock_extract()`） | ⏳ 未实现 |
-| PDF 解析与 CanonicalText 全文入库 | ⏳ 未实现 |
-| 正文出处与版本导出 | 已支持正文标记、证据版本校验及主干指定提交导出 |
-| 自动识别每句缺少哪些条件 | 尚未实现。正文的语义和证据强度仍需人工核查。 |
-| 用户、成员角色与服务端鉴权 | ⏳ 未实现 |
-| PostgreSQL / 多项目 / 多进程任务队列 | ⏳ 未实现（SQLite 适合当前本地单进程场景） |
-| 跨电脑分章送审与合入 | 已接入独立团队分支并通过本机模拟，真实托管平台待联调 |
-| 订阅监控 / 自动冲突仲裁 / 撤稿标记 | ⏳ 未实现 |
+打开[试用合成示例](http://127.0.0.1:5000/demo/#overview)，练习给拉伸强度、强度保持率和转变温度三条论断补充依据。示例中的三份报告和角色都用于练习，操作独立于写作台项目。
+
+![示例中的补证任务](assets/evidence-overview.webp)
+
+1. 切换到「章节成员」，在「我的工作」打开拉伸强度待办。点「提取合成报告」。报告 B 首次会模拟失败，前往「逐篇提取」点「仅重试此篇」，完成数应从 2 篇变为 3 篇。
+2. 展开「候选证据」，核对后点「确认绑定」。先绑定处理组 `8.4 MPa` 和对照组 `6.0 MPa` 的摘录，再绑定 `Test temperature: 23 C`，补齐测试条件。点「打开并高亮原文」查看 PDF 第 2 页。其余两条论断也按数值、比较组和条件补齐。
+3. 点「提交整批审核」。切换为「审核人」逐项回看原文并点「核验此项」。有缺项时整批退回，由章节成员「补证后重新提交」。全部核验后才能「通过整批审核」。
+4. 切换为「负责人」点「确认合并」。要比较两版，切回章节成员，点「开始下一轮修订」，新增 `Cure duration: 24 h` 的摘录。再次送审、通过并合并，在「查看版本」选 v2，展开「与 v1 对比」回查变化。
+
+![示例 PDF 第 2 页的原文高亮](assets/evidence-pdf.webp)
+
+## 功能范围
+
+| 功能 | 当前实现与边界 |
+| --- | --- |
+| 文献与原图 | 只读 Zotero 个人库索引，支持本机托管 PDF 预览。扫描件需另做 OCR。 |
+| 核验与模型 | 日常工作台按 IMRaD 和图注定位，支持手写或按需调用 DSH。维护工具中的 `mock_extract()` 仍按规则摘录。逐字匹配无法判断论证是否充分。 |
+| 协作与导出 | 本机支持分支、审核、冲突处理、标签、回滚和固定版本导出。团队分章交稿已用双实例模拟，真实托管平台待联调。 |
+| 项目与账号 | 本机单进程 SQLite。每库可连一个团队，可信成员使用独立账号和署名。没有服务端角色授权或实时共编。 |
 
 ## 当前边界（重要）
 
@@ -254,14 +258,20 @@ Content-Type: application/json
 - 首次访问协作接口时，用当前卡片、章节、挂载与正文生成根提交。之后工作表和对应提交在同一写事务中更新。题录、模板、项目名与浏览器草稿各自保存，不在正文快照中。旧库如有差异，先阅读[处理指南](data-safety.md)。
 - 删除活动投影里的行不会破坏历史：不可变提交与标签仍可恢复内容。
 - `merge_policy` 的完整项目设置页尚未实现；当前 MR 默认最少 1 个批准，可创建时指定更高门槛。
-- **Token 赞助与模型接入是两件事**：本项目获得 Token 赞助，但当前仍是 Mock 规则抽取，未接入真实 LLM。
+- 默认关闭模型分析。启用前阅读[模型输入、缓存和密钥设置](zotero-imrad.md#配置-dsh)。
 
 ## 测试与持续集成
 
 ```bash
 # Flask、SQLite、HTTP、离线恢复与分发回归
 python -m unittest discover -s web/tests -v
+
+# 手动运行前端与 DSH 测试，需要 Node.js 22+。jsdom 仅供测试使用。
+npm install --no-save --package-lock=false jsdom@26.1.0
+node --test web/tests/workbench.test.cjs dsh-plugin/analysis.test.mjs
 ```
+
+浏览器回归另需 Python Playwright 和 Chromium。运行 `python web/tests/check_study_ui.py` 测试选文、核验和写作，`python web/tests/check_team_ui.py` 测试双人交接。使用 `REVIEWGIT_CHROMIUM` 指定可执行文件，`REVIEWGIT_CAPTURE_DIR` 指定截图目录。
 
 覆盖范围：分支隔离、无关 / 相同修改合并、三种冲突解决、审核门槛与失效、内联评论、章节与段落投影、删除侧冲突、标签不可变性、回滚保护、摘录硬闸门、核验撤回与审计留痕、分支差异端点、题录导入与去重、导出与导出前校验、健康检查与备份恢复。
 
@@ -278,61 +288,24 @@ GitHub Actions 在推送和 PR 上运行 Tests，Pylint 在推送时运行。
 
 ## 目录结构
 
-```text
-reviewgit/
-├── SKILL.md                         # 技能入口：标准工作流与判定规则
-├── README.md                        # 入门与演示
-├── docs/                            # 工作台参考和示例截图
-├── dsh-plugin/                      # DeepSeek Harness 入口
-├── LICENSE                          # MIT
-├── .pylintrc                        # CI 静态检查配置
-├── .github/workflows/pylint.yml     # CI：静态检查
-├── .github/workflows/tests.yml      # CI 回归及 HTTP 冒烟
-├── references/
-│   ├── README.md / index.html       # 案例索引与离线图册
-│   ├── catalog.json / comparison.md # 版本清单与横向比较
-│   ├── evidence/ / workflow/        # 四个案例
-│   ├── extraction-template.md       # 统一提取模板
-│   ├── evidence-card-spec.md        # 证据卡片与逐字摘录规范
-│   ├── git-workflow.md              # 提交 / 审核 / 合并约定
-│   └── roles.md                     # 分工角色说明
-├── assets/
-│   ├── review-outline-template.md
-│   ├── evidence-card-template.md
-│   ├── division-of-labor-log-template.md
-│   └── reviewgit-structure.png      # 架构示意插画（AI 生成）
-├── scripts/
-│   ├── launch.py                    # 启动服务（支持 --seed / --host / --port）
-│   └── package.py                   # 重建分发快照，排除运行时文件
-└── web/
-    ├── app.py                       # Flask 入口：内容 API、导入 / 导出与核验校验
-    ├── collaboration.py             # ChangeUnit / DAG / MR / 冲突 / 标签 / 回滚 / 审计
-    ├── importer.py                  # BibTeX / RIS / DOI 题录解析与去重键
-    ├── exporter.py                  # Markdown / CSV / JSON 导出与摘录自检
-    ├── seed.py                      # 聚酰亚胺建模演示语料
-    ├── requirements.txt             # flask>=3.0
-    ├── evidence_demo/               # 合成样本与证据链演示
-    ├── writing.py                  # 工作台、送审、按版本导出
-    ├── reconcile.py                # 离线差异检查
-    ├── static/                     # 写作台 CSS 和 JavaScript
-    ├── templates/workbench.html     # 写作台
-    ├── templates/index.html         # 维护工具
-    ├── tests/
-    │   ├── workbench.test.cjs        # 真实服务与 DOM 联调
-    │   ├── test_collaboration.py     # Flask + SQLite 隔离回归
-    │   └── test_http_smoke.py        # 真实进程与 HTTP 流程
-    └── reviewgit.db                 # 运行时自动生成，不进版本库与分发包
-```
+| 要查的功能 | 从这里开始 |
+| --- | --- |
+| 启动与数据 | [启动器](../scripts/launch.py) · [Flask 服务](../web/app.py) · [示例库](../web/seed.py) · [离线比对](../web/reconcile.py) |
+| 阅读与写作 | [Zotero 与核验](../web/reading.py) · [大纲](../web/outline.py) · [写作与导出](../web/writing.py) · [DSH 插件](../dsh-plugin/) |
+| 协作与同步 | [本地协作](../web/collaboration.py) · [团队接口](../web/team_api.py) · [事件与版本](../web/team_model.py) · [仓库读写](../web/team_git.py) |
+| 页面与演示 | [页面模板](../web/templates/) · [浏览器端逻辑和样式](../web/static/) · [合成 PDF 示例与共用查看器](../web/evidence_demo/) |
+| 写作资料 | [模板](../assets/) · [开源案例](../references/README.md) · [协作约定](../SKILL.md) |
+| 开发与分发 | [测试](../web/tests/) · [持续集成](../.github/workflows/) · [分发清单](../scripts/package.py) |
 
 ## 打包与分发
 
-`reviewgit-plugin.zip` 与解压副本都只是**快照**，本目录才是后续开发依据。修改代码后重新打包：
+代码变动后请从源码目录重新打包。解压后，外层 `README.md` 提供入口，完整说明、资源及启动脚本都在 `reviewgit/` 下。请从该子目录启动。
 
 ```bash
 # 默认生成 dist/reviewgit-plugin.zip 与 dist/reviewgit-plugin/
 python scripts/package.py
 
-# 也可显式指定分发目录（不会改动旧的历史 MVP）
+# 指定一个新的输出目录
 python scripts/package.py --output-dir path/to/distribution
 ```
 
@@ -343,11 +316,12 @@ python scripts/package.py --output-dir path/to/distribution
 | 现象 | 原因与处理 |
 |---|---|
 | 启动后页面空白或 500 | 多半是依赖缺失：`python -m pip install -r web/requirements.txt` |
+| DSH 提示服务已停止 | 在项目目录启动溯文，确认 `REVIEWGIT_DSH_PORT` 与启动端口一致，点击「重新检查并打开」。更改环境变量后重启 DSH。 |
 | 想换一个独立的数据库 | 启动前将 `REVIEWGIT_DB` 设为所选的数据库路径；启动器与 `seed.py` 会用同一路径 |
 | 「协作与版本」里没有分支 | 协作表在**首次访问协作接口时**创建，并以现有卡片与章节引导 `main` 根提交 |
-| 提取结果像是"复制了摘要句子" | 这是设计使然：Mock 提取器只从原文取逐字句子，用来验证摘录闸门；真实 LLM 尚未接入 |
+| 提取结果像是"复制了摘要句子" | 先看文献是否只有摘要。维护工具按原句摘录，写作台「原文核验」可手写转述或按需请 DSH 分析。 |
 | 演示数据被我改乱了 | 用 `REVIEWGIT_DB` 指向新路径，再执行 `python scripts/launch.py --seed`。已存在的文件会保留，命令会停止。 |
-| 想确认库结构或数据是否正常 | 「协作与版本 → 维护与诊断 → 运行自检」，或直接访问 `GET /api/health` |
+| 想确认库结构或数据是否正常 | 「维护工具 → 协作与版本 → 维护与诊断 → 运行自检」，或直接访问 `GET /api/health` |
 | 窄屏（手机）布局错乱 | 已在 375px 宽度下验证；若自定了 CSS，注意给 flex 子项留 `min-width:0` |
 | 本机访问 | 使用默认的 `127.0.0.1` 回环地址。 |
 

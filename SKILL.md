@@ -19,7 +19,7 @@ description: 多人协作综述写作工作台。当用户需要撰写综述或�
 
 ## 前端页面（Web 界面）
 
-本技能附带一个可运行的 Web 界面（`web/` 目录），提供「导入 → 提取 → 核验 → 框架 → 分支/审核/合并/标签」的可点击操作。协作引擎基于数据库 ChangeUnit 保存不可变提交、三方合并、审核门槛、冲突解决、版本快照和非破坏性回滚。
+本技能附带一个可运行的 Web 界面（`web/` 目录），提供「Zotero 选文 → 原文核验 → 写作大纲 → 全文写作 → 审核 → 合稿导出」的可点击操作。协作引擎基于数据库 ChangeUnit 保存不可变提交、三方合并、审核门槛、冲突解决、版本快照和非破坏性回滚。
 
 启动：
 
@@ -31,10 +31,10 @@ python scripts/launch.py --empty     # 新路径不导入示例，已有库继�
 python scripts/launch.py --port 8000
 ```
 
-浏览器打开 http://127.0.0.1:5000 。日常入口为我的任务、章节写作、文献与证据、审核、版本与导出、团队同步。两台电脑协作请参照 `docs/team-sync.md` 连接独立私有仓库。仅在使用者明确选择后发布团队内容，凭据在本机界面输入。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。详见 `README.md`（含 API 与本地无认证的边界）。
+浏览器打开 http://127.0.0.1:5000 。从项目首页进入文献库、IMRaD 模板、原文核验、写作大纲、全文写作、审核、协作与版本或团队同步。两台电脑协作请参照 `docs/team-sync.md` 连接独立私有仓库。仅在使用者明确选择后发布团队内容，凭据在本机界面输入。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。快速开始见 `README.md`，接口与本机使用范围见 `docs/workbench-reference.md`。
 
-- 后端：`web/app.py`（Flask + SQLite，Mock 提取，`mock_extract()` 处可替换真实 LLM）
-- 前端：`web/templates/workbench.html` 与 `web/static/`（写作台），`web/templates/index.html`（高级工具）
+- 后端：`web/app.py`（Flask + SQLite），`web/reading.py` 负责 Zotero 读取与可选 DSH 分析
+- 前端：`web/templates/workbench.html` 与 `web/static/`（写作台），`web/templates/index.html`（维护工具）
 - 语料：`web/seed.py`（聚酰亚胺建模演示语料，21 篇 / 84 卡 / 8 节）
 - 数据：`web/reviewgit.db`（首次启动自动生成）
 
