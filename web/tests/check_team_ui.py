@@ -229,6 +229,7 @@ def journey(lab, a, b):
     confirm(a, person="林晓", title=TITLE)
     click(a, "go:book")
     shot(a, "01c-library")
+    click(a, "studyLegacy")
     click(a, "import")
     shot(a, "01d-import")
     click(a, "cancel")

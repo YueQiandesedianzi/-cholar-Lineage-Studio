@@ -111,9 +111,9 @@ function readingSheet() {
         })
         .join('');
       const others = proposals.filter((e) => !items.get(e.key)?.pending || items.get(e.key).event !== e);
-      return `<section id="part-${ch.id}" class="chapter ${target ? 'target' : ''}">
+      return `<section id="part-${ch.id}" class="chapter depth${ch.level} ${ch.plan ? 'planned' : ''} ${target ? 'target' : ''}">
       <div class="pair"><h3>${esc(ch.title)}</h3>${button('chapterOpen:' + ch.id, ico('write', 'sm') + ' 编辑', 'link')}</div>
-      ${lines || button('chapterOpen:' + ch.id, readOnlyMain ? '暂无合入正文' : '＋ 撰写本章', 'emptyLine')}
+      ${lines || (project.sections.some((s) => s.parent_id === ch.id) ? '' : button('chapterOpen:' + ch.id, readOnlyMain ? '暂无合入正文' : '＋ 撰写正文', 'emptyLine'))}
       ${others.map((e) => button('review:' + e.mr_id, esc(e.author) + ' 的送审稿 #' + e.mr_id + ' ↗', 'link alternate')).join('')}
     </section>`;
     })
@@ -121,7 +121,7 @@ function readingSheet() {
   return `<div class="readingTop pair"><b>${ico('book')} 全文</b><div class="seg">
     ${button('edition:preview', '含送审稿', !readOnlyMain ? 'active' : '')}
     ${button('edition:main', '仅已合入', readOnlyMain ? 'active' : '')}</div></div>
-    <article class="manuscript"><h2>${esc(title())}</h2><p class="meta">${project.sections.length} 章　·　${readOnlyMain ? '已合入的正文，点击段落开始修改' : '点击段落编辑，点击送审稿查看差异'}</p>
+    <article class="manuscript"><h2>${esc(title())}</h2><p class="meta">${project.sections.filter((s) => !s.parent_id).length} 章　·　${readOnlyMain ? '已合入的正文，点击段落开始修改' : '点击段落编辑，点击送审稿查看差异'}</p>
     ${chapters || '<p class="muted mt">新建章节后，全文会按目录顺序显示。</p>'}</article>`;
 }
 function studioView() {
