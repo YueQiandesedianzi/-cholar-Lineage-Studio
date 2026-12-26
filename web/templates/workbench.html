@@ -5,27 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>溯文 ReviewGit · 协作写作台</title>
     <link rel="stylesheet" href="/static/workbench.css" />
+    <script defer src="/static/team.js"></script>
+    <link rel="stylesheet" href="/static/studio.css" />
+    <script defer src="/static/studio.js"></script>
+    <link rel="stylesheet" href="/static/study.css" />
+    <script defer src="/static/study.js"></script>
     <script defer src="/static/workbench.js"></script>
   </head>
   <body>
     <header class="top">
       <div class="topin pair">
-        <a class="brand" href="/"
-          ><svg viewBox="0 0 42 42" aria-hidden="true">
-            <rect x="1" y="1" width="40" height="40" rx="11" fill="#0d6255" />
-            <path
-              d="M11 11h19M11 17h13M11 23h8M12 31h10l8-8"
-              stroke="#edfff7"
-              stroke-width="2.3"
-              stroke-linecap="round"
-              fill="none"
-            />
-            <circle cx="30" cy="23" r="3.8" fill="#e5b961" /></svg
-          >溯文 <small>ReviewGit</small></a
-        >
+        {% include '_brand.html' %}
         <div class="row">
-          <a href="/demo/#overview">试用合成示例</a>
-          <a href="/classic">高级工具</a>
+          <a id="tryDemo" href="/demo/#overview">试用合成示例</a>
+          <a id="classic" href="/classic">维护工具</a>
           <button class="btn" data-act="settings" id="identity">设置署名</button>
         </div>
       </div>
@@ -33,8 +26,8 @@
     <main id="root">
       <div class="intro pair">
         <div>
-          <h1>分章写综述，逐句核对证据</h1>
-          <p class="muted">作者补上出处，审核人对照原文，主编将通过的修改合入同一份稿件。</p>
+          <h1>和同伴一起写文献综述</h1>
+          <p class="muted">从论文中摘录原句，分章写作、互相审核，最后导出一份带出处的综述。</p>
         </div>
       </div>
       <div id="notice" role="alert"></div>
@@ -42,17 +35,17 @@
         <nav class="side" aria-label="工作台" id="nav"></nav>
         <div class="panel">
           <div class="pair toolbar">
-            <b id="page">我的任务</b>
+            <b id="page">项目首页</b>
             <div class="row">
               <span class="tag" id="status">正在读取本地项目</span>
-              <button data-act="refresh" class="link">刷新</button>
+              <button id="update" data-act="refresh" class="link">刷新</button>
             </div>
           </div>
           <div class="stage" tabindex="-1" id="stage">正在打开工作台…</div>
         </div>
       </section>
       <footer class="pair note">
-        <span>本地项目 · 署名仅用于记录，未连接远端仓库</span> <a href="/api/backup/db">备份数据库</a>
+        <span id="scope">本地项目 · 署名仅用于记录，未连接远端仓库</span> <a href="/api/backup/db">备份数据库</a>
       </footer>
     </main>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>

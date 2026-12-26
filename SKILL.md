@@ -24,13 +24,14 @@ description: 多人协作综述写作工作台。当用户需要撰写综述或�
 启动：
 
 ```bash
+python -m pip install -r web/requirements.txt   # 首次运行或升级后
 python scripts/launch.py             # 首次自动灌入演示语料并启动
 python scripts/launch.py --seed      # 仅对新路径初始化演示语料
 python scripts/launch.py --empty     # 新路径不导入示例，已有库继续打开
 python scripts/launch.py --port 8000
 ```
 
-浏览器打开 http://127.0.0.1:5000 。日常入口为我的任务、章节写作、文献与证据、审核、版本与导出。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。详见 `README.md`（含 API 与本地无认证的边界）。
+浏览器打开 http://127.0.0.1:5000 。日常入口为我的任务、章节写作、文献与证据、审核、版本与导出、团队同步。两台电脑协作请参照 `docs/team-sync.md` 连接独立私有仓库。仅在使用者明确选择后发布团队内容，凭据在本机界面输入。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。详见 `README.md`（含 API 与本地无认证的边界）。
 
 - 后端：`web/app.py`（Flask + SQLite，Mock 提取，`mock_extract()` 处可替换真实 LLM）
 - 前端：`web/templates/workbench.html` 与 `web/static/`（写作台），`web/templates/index.html`（高级工具）

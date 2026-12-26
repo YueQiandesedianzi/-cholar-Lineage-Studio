@@ -37,7 +37,8 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                            cwd=ROOT, check=True, capture_output=True)
             root = Path(temp) / "reviewgit-plugin/reviewgit"
             for file in ("web/writing.py", "web/templates/workbench.html", "web/static/workbench.js",
-                         "web/static/workbench.css", "docs/workbench-reference.md"):
+                         "web/static/workbench.css", "web/static/team.js", "web/team_api.py",
+                         "web/team_git.py", "web/team_model.py", "docs/workbench-reference.md"):
                 self.assertEqual((root / file).read_bytes(), (ROOT / file).read_bytes())
 
     def test_seed_refuses_existing_database(self):
@@ -75,9 +76,11 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                         try:
                             with urllib.request.urlopen(self.base_url + "/", timeout=1) as response:
                                 html = response.read().decode("utf-8")
-                            self.assertIn("分章写综述，逐句核对证据", html)
+                            self.assertIn("和同伴一起写文献综述", html)
                             self.assertIn('href="/classic"', html)
-                            for asset in ("/static/workbench.js", "/static/workbench.css"):
+                            for asset in ("/static/workbench.js", "/static/workbench.css",
+                                          "/static/studio.js", "/static/studio.css",
+                                          "/static/advanced.css"):
                                 with urllib.request.urlopen(self.base_url + asset, timeout=2) as response:
                                     self.assertGreater(len(response.read()), 1000)
                             with urllib.request.urlopen(self.base_url + "/classic", timeout=2) as response:
