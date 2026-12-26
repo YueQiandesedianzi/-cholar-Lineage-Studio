@@ -10,8 +10,12 @@ base = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, base)
 
 db = os.environ.get("REVIEWGIT_DB", os.path.join(base, "reviewgit.db"))
-if os.path.exists(db):
-    os.remove(db)
+# Never unlink an existing working database, even if two launchers start together.
+try:
+    with open(db, "xb"):
+        pass
+except FileExistsError:
+    sys.exit("数据库已存在。请用 REVIEWGIT_DB 指定新的空路径以创建演示库。")
 os.environ["REVIEWGIT_DB"] = db
 
 import app

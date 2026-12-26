@@ -29,6 +29,16 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
             self.assertEqual(response.status, 200 if method == "GET" else response.status)
         return json.loads(content.decode("utf-8"))
 
+    def test_seed_refuses_existing_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "existing.sqlite3"
+            database.write_bytes(b"keep my work")
+            result = subprocess.run(
+                [sys.executable, "web/seed.py"], cwd=ROOT, check=False,
+                env=dict(os.environ, REVIEWGIT_DB=str(database)), capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(database.read_bytes(), b"keep my work")
+
     def test_real_launch_page_and_branch_review_merge_tag(self):
         with tempfile.TemporaryDirectory(prefix="reviewgit-http-smoke-") as directory:
             formal_db = ROOT / "web" / "reviewgit.db"

@@ -13,8 +13,8 @@ COLLABORATION_SCHEMA during its normal database initialization.
 
 Only main commits are projected to the legacy live tables. Sentence, citation
 and metadata units are versioned but have no live-table projection; no sentence
-level orphan-claim check is performed. Legacy writes outside this module are
-not automatically versioned.
+level orphan-claim check is performed. Decorated card and section edits update
+main transactionally. Card-to-section links remain outside the version model.
 """
 
 import hashlib
@@ -25,12 +25,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 
 
 UNIT_TYPES = frozenset((
     "card_attr", "card_field", "block", "sentence", "citation",
-    "structure", "metadata",
+    "structure", "metadata", "mount",
 ))
 BRANCH_KINDS = frozenset(("person", "topic", "section"))
 CARD_ATTRS = (
@@ -308,6 +308,11 @@ def _validate_key(unit_type, unit_key):
         raise ApiError(400, "unit_key 缺少标识")
     if unit_type in ("card_attr", "card_field", "block", "structure"):
         _parse_id(parts[1], unit_type)
+    if unit_type == "mount":
+        if len(parts) != 3:
+            raise ApiError(400, "挂载键必须为 mount:<卡片>:<章节>")
+        for part in parts[1:]:
+            _parse_id(part, unit_type)
     if unit_type == "card_attr":
         if len(parts) != 3 or parts[2] not in CARD_ATTR_SET:
             raise ApiError(400, "card_attr 键必须为 card_attr:<id>:<合法属性>")
@@ -325,6 +330,8 @@ def _valid_int_or_none(value):
 def _validate_new_content(unit_type, unit_key, content):
     if content is None:
         return
+    if unit_type == "mount" and content is not True:
+        raise ApiError(400, "挂载内容必须为 true 或 null")
     if unit_type == "card_attr":
         attr = unit_key.split(":", 2)[2]
         if attr == "paper_id":
@@ -419,8 +426,23 @@ def _write(db, immediate=False):
             db.commit()
 
 
+def _mounts(db):
+    return {"mount:%d:%d" % (row["card_id"], row["section_id"]): _unit("mount", True)
+            for row in db.execute("SELECT card_id, section_id FROM card_sections")}
+
+
+def migrate_mounts(db):
+    """v1 did not keep links in history. Only append links, never reconcile other drift."""
+    main = db.execute("SELECT * FROM branches WHERE name = 'main'").fetchone()
+    if main is not None:
+        base = _snapshot(_commit(db, main["head_commit_id"]))
+        links = _mounts(db)
+        if links and not any(k.startswith("mount:") for k in base):
+            _record_live_delta(db, (main, base, {}), "system", "import_mounts", links)
+
+
 def _live_root_snapshot(db):
-    snapshot = {}
+    snapshot = _mounts(db)
     cards = db.execute("SELECT * FROM cards ORDER BY id").fetchall()
     for card in cards:
         for attr in CARD_ATTRS:
@@ -897,11 +919,132 @@ def _verify_final_excerpts(db, cards):
             raise ApiError(409, "已核验卡片 %s 的摘录不是当前文献原文子串" % card_id)
 
 
+def _material(base):
+    return {k: u for k, u in base.items()
+            if k.startswith(("structure:", "block:", "card_attr:", "card_field:", "mount:"))}
+
+
+def _same_projection(material, before):
+    # Sparse commits can omit defaults. Compare what would actually be written.
+    return material == before or all(
+        project(material) == project(before)
+        for project in (_desired_structures, _desired_blocks, _desired_cards, _link_set))
+
+
+def _link_set(snapshot):
+    return {tuple(map(int, key.split(":")[1:])) for key in snapshot if key.startswith("mount:")}
+
+
+def projection_report(db):
+    """Read-only, including on a database where main has not yet been initialized."""
+    with _write(db):
+        main = db.execute("SELECT * FROM branches WHERE name = 'main'").fetchone()
+        if main is None:
+            return {"ok": True, "head": None, "differences": []}
+        head = main["head_commit_id"]
+        base = _material(_snapshot(_commit(db, head)))
+        live = _live_root_snapshot(db)
+        try:
+            ok = _same_projection(base, live)
+        except ApiError:
+            ok = False
+        changes = [] if ok else [
+            {"key": d["unit_key"],
+             "history": None if d["old_unit"] is MISSING else d["old_unit"]["content"],
+             "live": None if d["new_unit"] is MISSING else d["new_unit"]["content"]}
+            for d in _diff(base, live)]
+        return {"ok": ok, "head": head, "differences": changes}
+
+
+def _check_live_projection(db):
+    """Check under the caller's write lock. Never project a stale main onto live edits."""
+    main = db.execute("SELECT * FROM branches WHERE name = 'main'").fetchone()
+    if main is None:
+        # The first collaboration request will take a snapshot of the live state.
+        return None
+    base = _snapshot(_commit(db, main["head_commit_id"]))
+    before = _live_root_snapshot(db)
+    if not _same_projection(_material(base), before):
+        raise ApiError(409, "现有工作数据与主干历史不一致。请先备份并核对差异，已停止写入。")
+    return main, base, before
+
+
+def _record_live_delta(db, baseline, actor, operation, after=None):
+    main, base, before = baseline
+    snapshot = dict(base)
+    for item in _diff(before, _live_root_snapshot(db) if after is None else after):
+        key, new = item["unit_key"], item["new_unit"]
+        if new is MISSING:
+            snapshot.pop(key, None)
+        else:
+            snapshot[key] = new
+    changes = _diff(base, snapshot)
+    if not changes:
+        return
+    head = main["head_commit_id"]
+    new_id = _insert_commit(db, main["id"], actor, "工作台 · " + operation,
+                            head, snapshot, changes)
+    updated = db.execute(
+        "UPDATE branches SET head_commit_id = ? WHERE id = ? AND head_commit_id = ?",
+        (new_id, main["id"], head),
+    )
+    if updated.rowcount != 1:
+        raise ApiError(409, "主干已有更新，请重新读取")
+    _mark_head_changed(db, main["id"])
+    _audit(db, actor, "commit.live_edit", "commit", new_id,
+           {"operation": operation, "parent_commit_id": head,
+            "changes": [item["unit_key"] for item in changes]})
+
+
+def version_live_edits(get_db):
+    """Wrap legacy handlers for cards and sections. They must not commit inside."""
+    def decorate(fn):
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            db = get_db()
+            try:
+                with _write(db, immediate=True):
+                    baseline = _check_live_projection(db)
+                    response = current_app.make_response(fn(*args, **kwargs))
+                    if not 200 <= response.status_code < 300:
+                        raise _RejectedLiveEdit(response)
+                    if baseline is not None:
+                        data = request.get_json(silent=True)
+                        value = data.get("actor") if isinstance(data, dict) else None
+                        actor = value.strip() if isinstance(value, str) else ""
+                        _record_live_delta(db, baseline, actor or "未署名", fn.__name__)
+                return response
+            except _RejectedLiveEdit as exc:
+                return exc.response
+            except ApiError as exc:
+                return jsonify(error=exc.message), exc.status
+        return wrapped
+    return decorate
+
+
+class _RejectedLiveEdit(Exception):
+    """Return the original validation response after rolling back the write."""
+    def __init__(self, response):
+        super().__init__(response.status_code)
+        self.response = response
+
+
 def _apply_main_projection(db, snapshot):
     """Reconcile only whitelisted live columns inside the caller's transaction."""
+    _check_live_projection(db)
     cards = _desired_cards(snapshot)
     structures = _desired_structures(snapshot)
     blocks = _desired_blocks(snapshot)
+    links = _link_set(snapshot)
+    if any(cid not in cards or sid not in structures for cid, sid in links):
+        raise ApiError(409, "卡片或章节仍有关联，请核对挂载后再合并")
+    if any(sid is not None and sid not in structures for sid, _, _ in blocks.values()):
+        raise ApiError(409, "正文所属章节已删除，请先处理正文")
+    if any(pid is not None and pid not in structures for _, pid, _ in structures.values()):
+        raise ApiError(409, "章节仍有子章节，请先移动子章节")
+    previous_links = _link_set(_mounts(db))
+    db.executemany("DELETE FROM card_sections WHERE card_id = ? AND section_id = ?",
+                   sorted(previous_links - links))
     for card_id, (values, fields) in cards.items():
         paper = db.execute("SELECT id FROM papers WHERE id = ?", (values["paper_id"],)).fetchone()
         if paper is None:
@@ -923,7 +1066,6 @@ def _apply_main_projection(db, snapshot):
         r["id"] for r in db.execute("SELECT id FROM sections").fetchall()
     }
     for section_id in sorted(existing_sections - set(structures)):
-        db.execute("DELETE FROM card_sections WHERE section_id = ?", (section_id,))
         db.execute("DELETE FROM sections WHERE id = ?", (section_id,))
     for section_id, (title, parent_id, order) in structures.items():
         if section_id in existing_sections:
@@ -939,7 +1081,6 @@ def _apply_main_projection(db, snapshot):
 
     existing_cards = {r["id"] for r in db.execute("SELECT id FROM cards").fetchall()}
     for card_id in sorted(existing_cards - set(cards)):
-        db.execute("DELETE FROM card_sections WHERE card_id = ?", (card_id,))
         db.execute("DELETE FROM cards WHERE id = ?", (card_id,))
     update_sql = (
         "UPDATE cards SET paper_id = ?, template_id = ?, field = ?, claim = ?, excerpt = ?, "
@@ -961,6 +1102,8 @@ def _apply_main_projection(db, snapshot):
         else:
             db.execute(insert_sql, (card_id,) + params)
 
+    db.executemany("INSERT INTO card_sections(card_id, section_id) VALUES (?, ?)",
+                   sorted(links - previous_links))
     existing_blocks = {r["id"] for r in db.execute("SELECT id FROM blocks").fetchall()}
     for block_id in sorted(existing_blocks - set(blocks)):
         db.execute("DELETE FROM blocks WHERE id = ?", (block_id,))
@@ -1256,6 +1399,8 @@ def register_collaboration(app, get_db):
             if verdict == "approve" and reviewer == mr["author"]:
                 raise ApiError(400, "合并请求作者不可自我批准")
             preview = _compute_preview(db, mr)
+            if data.get("signature", preview["signature"]) != preview["signature"]:
+                raise ApiError(409, "稿件有更新，请重新核对后审核")
             # Inline review must identify a unit changed by this source branch,
             # rather than an arbitrary unit merely present in some snapshot.
             valid_keys = set(preview["changed_unit_keys"])
@@ -1377,6 +1522,8 @@ def register_collaboration(app, get_db):
             if mr["status"] not in MR_OPEN_STATES:
                 raise ApiError(409, "只有 open/needs_changes/approved 请求可合并")
             preview = _compute_preview(db, mr)
+            if data.get("signature", preview["signature"]) != preview["signature"]:
+                raise ApiError(409, "预览已变更，请重新核对后合并")
             if mr["preview_signature"] != preview["signature"]:
                 raise ApiError(409, "合并预览 stale，请重新执行 preview")
             review_state = _review_state(db, mr, preview["source_id"])

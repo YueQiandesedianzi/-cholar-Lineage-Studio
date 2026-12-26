@@ -4,6 +4,7 @@
 接口预留真实 LLM 替换点（见 mock_extract 注释）。
 collaboration.py 提供本地单项目的 ChangeUnit 历史与三方合并，接口见 README.md。
 """
+import hashlib
 import os
 import re
 import json
@@ -14,7 +15,8 @@ from urllib.parse import quote
 
 from flask import Flask, Response, g, jsonify, request, render_template
 
-from collaboration import COLLABORATION_SCHEMA, record_audit, register_collaboration
+from collaboration import (COLLABORATION_SCHEMA, record_audit, register_collaboration,
+                           migrate_mounts, projection_report, version_live_edits)
 from evidence_demo import build_blueprint
 from exporter import build_csv, build_markdown, find_substring_violations
 from importer import clean_entry, dedupe_key, fetch_crossref, parse_bibtex, parse_doi_lines, parse_ris
@@ -23,10 +25,15 @@ DB_PATH = os.environ.get(
     "REVIEWGIT_DB",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "reviewgit.db"),
 )
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 BACKUP_MAX_BYTES = 64 * 1024 * 1024
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS workspace_info (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  project_id TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+  title TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS papers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -107,15 +114,21 @@ def apply_migrations(conn):
             "数据库结构版本 %d 高于本程序支持的 %d，请升级程序或改用其他数据库"
             % (current, SCHEMA_VERSION)
         )
-    # 版本 0 → 1：建表语句本身已用 IF NOT EXISTS，只需登记版本号
-    conn.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
-    conn.commit()
+    # The marker and additive link history must commit together, even on concurrent startup.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if schema_version(conn) < 2:
+            conn.execute("INSERT OR IGNORE INTO workspace_info(id) VALUES (1)")
+            migrate_mounts(conn)
+            conn.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
     return SCHEMA_VERSION
 
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    new_database = not conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sections'").fetchone()
     conn.executescript(SCHEMA)
     apply_migrations(conn)
     if conn.execute("SELECT COUNT(*) c FROM templates").fetchone()["c"] == 0:
@@ -125,7 +138,7 @@ def init_db():
              json.dumps({"fields": [{"name": f, "type": "text"} for f in DEFAULT_TEMPLATE["fields"]]},
                         ensure_ascii=False)),
         )
-    if conn.execute("SELECT COUNT(*) c FROM sections").fetchone()["c"] == 0:
+    if new_database and not conn.execute("SELECT 1 FROM sections").fetchone():
         for i, s in enumerate(DEFAULT_SECTIONS):
             conn.execute("INSERT INTO sections (title, ord) VALUES (?, ?)", (s, i))
     conn.commit()
@@ -246,6 +259,7 @@ def activate_template(tid):
 
 # ---------- 提取 ----------
 @app.route("/api/extract", methods=["POST"])
+@version_live_edits(get_db)
 def extract():
     d = request.get_json(force=True, silent=True) or {}
     paper_id = d.get("paper_id")
@@ -265,8 +279,13 @@ def extract():
              dr["excerpt_status"], dr["evidence_type"], dr["confidence"],
              "pending", json.dumps(dr["field_values"], ensure_ascii=False)),
         )
-    db.commit()
     return jsonify({"created": len(drafts)})
+
+
+def _card_revision(row):
+    fields = ["paper_id", "template_id", "field", "claim", "excerpt", "excerpt_status",
+              "status", "confidence", "evidence_type", "field_values_json"]
+    return hashlib.sha256(json.dumps([row[k] for k in fields]).encode()).hexdigest()
 
 
 @app.route("/api/cards", methods=["GET"])
@@ -290,6 +309,7 @@ def list_cards():
     out = []
     for r in rows:
         d = dict(r)
+        d["revision"] = _card_revision(r)
         d["field_values"] = json.loads(d.pop("field_values_json"))
         d["section_ids"] = sorted(
             int(part) for part in (d.pop("section_ids") or "").split(",") if part
@@ -299,6 +319,7 @@ def list_cards():
 
 
 @app.route("/api/cards/<int:cid>/verify", methods=["POST"])
+@version_live_edits(get_db)
 def verify_card(cid):
     d = request.get_json(force=True, silent=True) or {}
     action = d.get("action")
@@ -311,6 +332,8 @@ def verify_card(cid):
     ).fetchone()
     if not card:
         return jsonify({"error": "卡片不存在"}), 404
+    if "revision" in d and d["revision"] != _card_revision(card):
+        return jsonify(error="证据已变更，请刷新并保留你的修订再核对"), 409
     if action in ("approve", "revise"):
         if card["excerpt_status"] not in ("verbatim_verified", "structured_numeric"):
             return jsonify({"error": "摘录未通过原文校验，不能核验通过"}), 400
@@ -337,7 +360,6 @@ def verify_card(cid):
         "claim_changed": new_status["claim"] != previous_claim,
         "previous_claim": previous_claim, "claim": new_status["claim"],
     })
-    db.commit()
     return jsonify({"ok": True, "status": new_status["status"]})
 
 
@@ -349,62 +371,85 @@ def list_sections():
 
 
 @app.route("/api/sections", methods=["POST"])
+@version_live_edits(get_db)
 def create_section():
     d = request.get_json(force=True, silent=True) or {}
     title = (d.get("title") or "").strip()
     if not title:
         return jsonify({"error": "章节标题必填"}), 400
     db = get_db()
+    if d.get("parent_id") is not None and not db.execute(
+            "SELECT 1 FROM sections WHERE id = ?", (d["parent_id"],)).fetchone():
+        return jsonify(error="父章节不存在"), 400
     n = db.execute("SELECT COUNT(*) c FROM sections").fetchone()["c"]
     cur = db.execute("INSERT INTO sections (title, parent_id, ord) VALUES (?, ?, ?)",
                      (title, d.get("parent_id"), n))
-    db.commit()
     return jsonify({"id": cur.lastrowid}), 201
 
 
 @app.route("/api/sections/<int:sid>", methods=["PUT"])
+@version_live_edits(get_db)
 def rename_section(sid):
     d = request.get_json(force=True, silent=True) or {}
     title = (d.get("title") or "").strip()
     if not title:
         return jsonify({"error": "章节标题必填"}), 400
     db = get_db()
+    current = db.execute("SELECT title FROM sections WHERE id = ?", (sid,)).fetchone()
+    if current is None or current["title"] != d.get("old_title", current["title"]):
+        return jsonify(error="章节已变化，请重新核对"), 409
     db.execute("UPDATE sections SET title = ? WHERE id = ?", (title, sid))
-    db.commit()
     return jsonify({"ok": True})
 
 
 @app.route("/api/sections/<int:sid>", methods=["DELETE"])
+@version_live_edits(get_db)
 def delete_section(sid):
     db = get_db()
+    data = request.get_json(silent=True) or {}
+    section = db.execute("SELECT title FROM sections WHERE id = ?", (sid,)).fetchone()
+    ids = sorted(r[0] for r in db.execute(
+        "SELECT card_id FROM card_sections WHERE section_id = ?", (sid,)))
+    if (not section or data.get("old_title", section["title"]) != section["title"] or
+            data.get("card_ids", ids) != ids):
+        return jsonify(error="章节内容或关联已变更，请刷新后再次确认"), 409
+    if (db.execute("SELECT 1 FROM blocks WHERE section_id = ?", (sid,)).fetchone() or
+            db.execute("SELECT 1 FROM sections WHERE parent_id = ?", (sid,)).fetchone()):
+        return jsonify(error="该章还有正文或子章节，请先迁移"), 409
     db.execute("DELETE FROM card_sections WHERE section_id = ?", (sid,))
     db.execute("DELETE FROM sections WHERE id = ?", (sid,))
-    db.commit()
     return jsonify({"ok": True})
 
 
 @app.route("/api/sections/suggest", methods=["POST"])
+@version_live_edits(get_db)
 def suggest_sections():
     """Mock：基于文献标题/摘要的"AI 建议框架"。MVP 返回可配置的默认骨架。"""
     db = get_db()
     if db.execute("SELECT COUNT(*) c FROM sections").fetchone()["c"] == 0:
         for i, s in enumerate(DEFAULT_SECTIONS):
             db.execute("INSERT INTO sections (title, ord) VALUES (?, ?)", (s, i))
-        db.commit()
         return jsonify({"suggested": DEFAULT_SECTIONS})
     return jsonify({"suggested": [], "note": "已有章节，未覆盖"})
 
 
 @app.route("/api/cards/<int:cid>/assign", methods=["POST"])
+@version_live_edits(get_db)
 def assign_card(cid):
     d = request.get_json(force=True, silent=True) or {}
     section_id = d.get("section_id")
     db = get_db()
-    db.execute("INSERT OR REPLACE INTO card_sections (card_id, section_id) VALUES (?, ?)",
-               (cid, section_id))
+    card = db.execute("SELECT * FROM cards WHERE id = ?", (cid,)).fetchone()
+    if not card or not db.execute("SELECT 1 FROM sections WHERE id = ?", (section_id,)).fetchone():
+        return jsonify(error="章节或卡片不存在"), 404
+    if "revision" in d and d["revision"] != _card_revision(card):
+        return jsonify(error="证据已变化，请重新核对"), 409
+    result = db.execute("INSERT OR IGNORE INTO card_sections (card_id, section_id) VALUES (?, ?)",
+                        (cid, section_id))
+    if result.rowcount == 0:
+        return jsonify(ok=True)
     actor = (d.get("actor") or "").strip() or "未署名"
     record_audit(db, actor, "card.assign", "card", cid, {"section_id": section_id})
-    db.commit()
     return jsonify({"ok": True})
 
 
@@ -429,6 +474,13 @@ def _table_count(db, table):
         return db.execute("SELECT COUNT(*) c FROM %s" % table).fetchone()["c"]
     except sqlite3.OperationalError:
         return None
+
+
+@app.get("/api/consistency")
+def consistency():
+    response = jsonify(projection_report(get_db()))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/api/health", methods=["GET"])
@@ -515,6 +567,12 @@ def restore_db():
         missing = [name for name in REQUIRED_TABLES if name not in tables]
         if missing:
             return jsonify({"error": "备份缺少必要数据表：%s" % "、".join(missing)}), 400
+        # Upgrade the uploaded temporary copy before replacing the active database.
+        if schema_version(source) > SCHEMA_VERSION:
+            return jsonify(error="备份来自更高版本，已取消恢复"), 409
+        source.row_factory = sqlite3.Row
+        source.executescript(SCHEMA)
+        apply_migrations(source)
         db = get_db()
         source.backup(db)  # 直接覆盖当前库，避免替换文件时句柄失效
     except sqlite3.DatabaseError as exc:

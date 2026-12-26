@@ -10,8 +10,7 @@
 首次协作 API 查询负责从 main live cards 根引导。断言使用紧凑、键排序、
 保留 Unicode 的 JSON SHA-256，覆盖完整快照、双家长合并、审核时效、
 活跃冲突、冲突解决、tag 不可变性、追加式 revert 和 verified 摘录校验。
-新卡同步、非 main 编辑及删除单元的额外三边细则尚无更明确契约，不在此
-臆测实现。运行前需由应用集成方提供 collaboration.py 并接入 app.py。
+同时覆盖普通编辑、挂载、历史投影和旧库升级之间的一致性。
 """
 
 import hashlib
@@ -1028,6 +1027,178 @@ class CollaborationApiTest(unittest.TestCase):
 
     # ---------- Section/block projection and deletion corner cases ----------
 
+    def test_live_edit_survives_unrelated_reviewed_merge(self):
+        original = self.make_card("Original card to reject.")
+        main = self.main()
+        section = self.api_json("GET", "/api/sections")[0]
+        topic = self.branch("other-title")
+        key = "structure:%d" % section["id"]
+        title = dict(topic["units"][key]["content"], title="B-edit")
+        self.commit(topic, "other edit", [{"unit_type": "structure", "unit_key": key,
+                                           "new_content": title}])
+        self.api_json("POST", "/api/cards/%s/verify" % original["id"],
+                      json={"action": "reject", "actor": "A"})
+        new = self.make_card("New evidence after bootstrap.")
+        extra = self.api_json("POST", "/api/sections", expected=201, json={"title": "A-extra"})
+        self.api_json("POST", "/api/cards/%s/assign" % new["id"],
+                      json={"section_id": extra["id"], "actor": "A"})
+        mr = self.open_mr(topic)
+        self.preview(mr)
+        self.review(mr, "other")
+        self.merge(mr)
+        self.assertEqual(self.live_card(original)["status"], "rejected")
+        mounted = self.api_json("GET", "/api/sections/%d/cards" % extra["id"])
+        self.assertEqual([item["id"] for item in mounted], [new["id"]])
+        units = self.get_branch(main)["units"]
+        self.assertEqual(units[key]["content"]["title"], "B-edit")
+        self.assertEqual(units["structure:%d" % extra["id"]]["content"]["title"], "A-extra")
+        self.assertIn(self.claim_key(new), units)
+
+    def test_legacy_and_branch_same_title_conflict(self):
+        topic = self.branch("same-title")
+        section = self.api_json("GET", "/api/sections")[0]
+        key = "structure:%d" % section["id"]
+        self.commit(topic, "edit", [{"unit_key": key, "unit_type": "structure",
+                                    "new_content": dict(topic["units"][key]["content"], title="B")}])
+        self.api_json("PUT", "/api/sections/%s" % section["id"], json={"title": "A"})
+        mr = self.open_mr(topic)
+        preview = self.preview(mr)
+        self.assertIn(key, [item["unit_key"] for item in preview["conflicts"]])
+        self.review(mr, "other")
+        self.assert_error(self.client.post("/api/merge-requests/%d/merge" % mr["id"],
+                                         json={"actor": "editor"}), 409)
+        self.assertEqual(self.api_json("GET", "/api/sections")[0]["title"], "A")
+
+    def test_legacy_edit_keeps_unprojected_units_and_aborts_invalid_requests(self):
+        main = self.main()
+        self.commit(main, "note", [{"unit_type": "metadata", "unit_key": "metadata:note",
+                                    "new_content": "retained"}])
+        head = self.branch_head(main)
+        self.assert_error(self.client.post("/api/sections", json={"title": ""}), 400)
+        self.assertEqual(self.branch_head(main), head)
+        self.api_json("POST", "/api/sections", expected=201, json={"title": "Live"})
+        self.assertNotEqual(self.branch_head(main), head)
+        self.assertEqual(self.get_branch(main)["units"]["metadata:note"]["content"], "retained")
+
+    def test_preexisting_live_drift_blocks_projection_and_preserves_both_versions(self):
+        main = self.main()
+        topic = self.branch("old-drift")
+        self.commit(topic, "unrelated", [{"unit_type": "metadata", "unit_key": "metadata:x",
+                                          "new_content": "unrelated"}])
+        mr = self.open_mr(topic)
+        self.preview(mr)
+        self.review(mr, "other")
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.execute("INSERT INTO sections(title,ord) VALUES ('only-live',999)")
+            db.commit()
+        finally:
+            db.close()
+        for route, data in [
+                ("/api/merge-requests/%d/merge" % mr["id"], {"actor": "editor"}),
+                ("/api/sections", {"title": "another"})]:
+            self.assert_error(self.client.post(route, json=data), 409)
+        self.assertEqual(self.branch_head(main), main["head_commit_id"])
+        titles = [s["title"] for s in self.api_json("GET", "/api/sections")]
+        self.assertIn("only-live", titles)
+        self.assertNotIn("another", titles)
+
+    def test_failed_history_write_rolls_back_live_change(self):
+        main = self.main()
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.execute("CREATE TRIGGER reject_commit BEFORE INSERT ON commits "
+                       "BEGIN SELECT RAISE(ABORT,'simulated write failure'); END")
+            db.commit()
+        finally:
+            db.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.client.post("/api/sections", json={"title": "must-rollback"})
+        self.assertEqual(self.branch_head(main), main["head_commit_id"])
+        self.assertNotIn("must-rollback", [s["title"] for s in self.api_json("GET", "/api/sections")])
+
+    def test_mount_revert_and_delete_restore_exact_links(self):
+        card = self.make_card("Restore this link.")
+        main = self.main()
+        sid = self.api_json("GET", "/api/sections")[0]["id"]
+        url = "/api/cards/%s/assign" % card["id"]
+        self.api_json("POST", url, json={"section_id": sid})
+        head = self.branch_head(main)
+        self.api_json("POST", url, json={"section_id": sid})
+        self.assertEqual(self.branch_head(main), head)
+        self.api_json("DELETE", "/api/sections/%d" % sid)
+        self.assertEqual(self.live_card(card)["section_ids"], [])
+        self.api_json("POST", "/api/commits/%d/revert" % self.branch_head(main),
+                      expected=201, json={"author": "restore"})
+        self.assertEqual(self.live_card(card)["section_ids"], [sid])
+        self.assertIn("mount:%d:%d" % (card["id"], sid), self.get_branch(main)["units"])
+
+    def test_concurrent_mount_prevents_branch_section_deletion(self):
+        card = self.make_card("This citation was added after branching.")
+        main = self.main()
+        sid = self.api_json("GET", "/api/sections")[0]["id"]
+        topic = self.branch("delete")
+        self.commit(topic, "delete", [{"unit_type": "structure",
+                                      "unit_key": "structure:%d" % sid, "new_content": None}])
+        self.api_json("POST", "/api/cards/%d/assign" % card["id"], json={"section_id": sid})
+        head = self.branch_head(main)
+        mr = self.open_mr(topic)
+        self.preview(mr)
+        self.review(mr, "other")
+        self.assert_error(self.client.post("/api/merge-requests/%d/merge" % mr["id"],
+                                           json={"actor": "editor"}), 409)
+        self.assertEqual(self.branch_head(main), head)
+        self.assertEqual(self.live_card(card)["section_ids"], [sid])
+
+    def test_v1_migration_captures_only_links_and_reports_older_drift(self):
+        card = self.make_card("Existing v1 card.")
+        main = self.main()
+        sid = self.api_json("GET", "/api/sections")[0]["id"]
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.execute("DROP TABLE workspace_info")
+            db.execute("PRAGMA user_version = 1")
+            db.execute("INSERT INTO card_sections VALUES (?,?)", (card["id"], sid))
+            db.execute("UPDATE sections SET title='live only' WHERE id=?", (sid,))
+            db.commit()
+        finally:
+            db.close()
+        self.app_module.init_db()
+        head = self.branch_head(main)
+        self.assertNotEqual(head, main["head_commit_id"])
+        self.app_module.init_db()
+        self.assertEqual(head, self.branch_head(main))
+        report = self.api_json("GET", "/api/consistency")
+        self.assertFalse(report["ok"])
+        self.assertEqual([d["key"] for d in report["differences"]], ["structure:%d" % sid])
+        self.assertIn("mount:%d:%d" % (card["id"], sid), self.get_branch(main)["units"])
+        self.assert_error(self.client.post("/api/sections", json={"title": "stop"}), 409)
+
+    def test_stale_verification_and_review_are_rejected(self):
+        card = self.make_card("Check the earlier version.")
+        topic = self.branch("stale")
+        url = "/api/cards/%s/verify" % card["id"]
+        self.api_json("POST", url, json={"action": "reject", "revision": card["revision"]})
+        self.assert_error(self.client.post(url, json={"action": "approve",
+                                                     "revision": card["revision"]}), 409)
+        self.assertEqual(self.live_card(card)["status"], "rejected")
+        self.commit(topic, "v1", [self.claim_change(card, "v1")])
+        mr = self.open_mr(topic)
+        url = "/api/merge-requests/%d" % mr["id"]
+        signature = self.api_json("GET", url)["preview"]["signature"]
+        self.commit(topic, "v2", [self.claim_change(card, "v2")])
+        self.assert_error(self.client.post(url + "/reviews", json={
+            "reviewer": "editor", "verdict": "approve", "signature": signature}), 409)
+        self.assertFalse(self.api_json("GET", url)["reviews"])
+
+    def test_empty_outline_stays_empty_after_restart(self):
+        self.main()
+        for section in self.api_json("GET", "/api/sections"):
+            self.api_json("DELETE", "/api/sections/%s" % section["id"])
+        self.app_module.init_db()
+        self.assertEqual(self.api_json("GET", "/api/sections"), [])
+        self.assertTrue(self.api_json("GET", "/api/consistency")["ok"])
+
     def test_structure_edit_merges_from_branch_to_live_section(self):
         self.make_card("The exact source supports this section edit.", claim="先准备卡片")
         main_detail = self.get_branch(self.main())
@@ -1518,8 +1689,8 @@ ER  -
         self.assertEqual(health["status"], "ok")
         self.assertNotIn("db_path", health)
         self.assertNotIn(json.dumps(self.db_path), json.dumps(health))
-        self.assertEqual(health["schema_version"], 1)
-        self.assertEqual(health["expected_schema_version"], 1)
+        self.assertEqual(health["schema_version"], 2)
+        self.assertEqual(health["expected_schema_version"], 2)
         self.assertIn("papers", health["counts"])
         by_name = {item["name"]: item for item in health["checks"]}
         self.assertIn("数据库可写", by_name)
@@ -1532,7 +1703,7 @@ ER  -
 
         with self.app_module.app.app_context():
             version = self.app_module.schema_version(self.app_module.get_db())
-        self.assertEqual(version, 1)
+        self.assertEqual(version, 2)
 
     def test_public_demo_failed_report_retry_review_merge_and_history(self):
         endpoint = "/demo/state"

@@ -1007,7 +1007,7 @@ function resetCardFilters() {
 
 async function verifyCard(id, action) {
   try {
-    const body = { action, actor: $('#me').value.trim() || '未署名' };
+    const body = { action, revision: cardState.cards.find(c => c.id === id).revision, actor: $('#me').value.trim() || '未署名' };
     if (action === 'revise') body.claim = $('#rev-' + id).value;
     await api('/api/cards/' + id + '/verify', { method:'POST', body: JSON.stringify(body) });
     notify(`卡片 #${id} 已${VERIFY_LABELS[action] || '更新'}`, 'success');
@@ -1018,7 +1018,7 @@ async function assignCard(id) {
   await guard(async () => {
     const sectionId = +$('#asg-' + id).value;
     await api('/api/cards/' + id + '/assign', { method:'POST', body: JSON.stringify({
-      section_id: sectionId, actor: $('#me').value.trim() || '未署名' }) });
+      section_id: sectionId, revision: cardState.cards.find(c => c.id === id).revision, actor: $('#me').value.trim() || '未署名' }) });
     const section = cardState.sections.find(s => s.id === sectionId);
     notify(`卡片 #${id} 已挂到「${section ? section.title : '#' + sectionId}」`, 'success');
     await Promise.all([loadCards(), loadSections()]);
@@ -1081,7 +1081,7 @@ async function bulkVerify(action) {
     '摘录未通过原文校验的卡片会被拒绝，并在结果里逐条列出。', label);
   if (!ok) return;
   await runBatch(ids, async (id) => {
-    await api('/api/cards/' + id + '/verify', { method:'POST', body: JSON.stringify({ action }) });
+    await api('/api/cards/' + id + '/verify', { method:'POST', body: JSON.stringify({ action, actor: identity.me, revision: cardState.cards.find(c => c.id === id).revision }) });
   }, label);
 }
 async function bulkAssign() {
@@ -1092,7 +1092,7 @@ async function bulkAssign() {
   const section = cardState.sections.find(s => s.id === sectionId);
   const label = `批量挂到「${section ? section.title : '#' + sectionId}」`;
   await runBatch(ids, async (id) => {
-    await api('/api/cards/' + id + '/assign', { method:'POST', body: JSON.stringify({ section_id: sectionId }) });
+    await api('/api/cards/' + id + '/assign', { method:'POST', body: JSON.stringify({ section_id: sectionId, actor: identity.me, revision: cardState.cards.find(c => c.id === id).revision }) });
   }, label);
 }
 
@@ -1245,7 +1245,7 @@ async function renameSection(id) {
   const title = await askInput('重命名章节', `章节 #${id} 的原标题：${current}`, '新标题', current, '保存');
   if (title === null) return;
   await guard(async () => {
-    await api('/api/sections/' + id, { method:'PUT', body: JSON.stringify({ title }) });
+    await api('/api/sections/' + id, { method:'PUT', body: JSON.stringify({ title, old_title: current, actor: identity.me }) });
     notify('章节已重命名', 'success');
     await loadSections();
   });
@@ -1254,15 +1254,15 @@ async function deleteSection(id) {
   await guard(async () => {
     const sections = await api('/api/sections');
     const section = sections.find(s => s.id === id);
-    let bound = 0;
-    try { bound = (await api('/api/sections/' + id + '/cards')).length; } catch (_) { /* 计数失败不阻塞删除 */ }
+    const card_ids = (await api('/api/sections/' + id + '/cards')).map(c => c.id).sort((a,b) => a-b);
+    const bound = card_ids.length;
     const ok = await confirmAction(
       '删除章节',
       `将删除章节「${section ? section.title : '#' + id}」，并解绑 ${bound} 张已挂载卡片。\n` +
-      '删除只影响当前活动投影；协作历史与标签快照不受影响，仍可恢复内容。',
+      '删除和解绑会一起记入主干，请先备份。已有正文或子章节时会停止删除。',
       '删除', true);
     if (!ok) return;
-    await api('/api/sections/' + id, { method:'DELETE' });
+    await api('/api/sections/' + id, { method:'DELETE', body: JSON.stringify({old_title: section.title, card_ids, actor: identity.me}) });
     notify('章节已删除', 'success');
     await Promise.all([loadSections(), loadCards()]);
   });
