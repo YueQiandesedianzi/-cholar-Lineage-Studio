@@ -143,6 +143,7 @@ class Team:
         self.head = 1
         self.tags = []
         self.activity = []
+        self.timeline = []
         self.receipts = {}
         for data in root["sections"]:
             sid = number(data)
@@ -218,6 +219,7 @@ class Team:
             and (mr.get("proposal") != proposal or mr.get("base_hash") != base_hash),
             "稿件没有变化，请先修改",
         )
+        self._record(event, mr, mr.get("proposal", current), proposal, seq)
         mr.update(
             source=seq,
             proposal=proposal,
@@ -227,12 +229,38 @@ class Team:
         )
         return {"mr_id": mr_id, "commit_id": seq}
 
+    def _record(self, event, mr, previous, proposal, source):
+        # Rebuild the reading view from accepted events only. No extra copies in Git.
+        item = {
+            "action": event["action"],
+            "actor": event["author"],
+            "at": event.get("at"),
+            "author": mr["author"],
+            "mr_id": mr["id"],
+            "source": source,
+            "key": mr["block_key"],
+            "section_id": proposal["content"]["section_id"],
+            "verdict": event["data"].get("verdict"),
+            "reason": event["data"].get("reason", ""),
+        }
+        if event["action"] in ("submit", "merge"):
+            item.update(
+                before=previous.get("content", {}).get("text", ""),
+                text=proposal["content"]["text"],
+            )
+        if event["action"] == "merge":
+            item["version"] = self.head
+        self.timeline.append(item)
+
     def _decision(self, event, seq):
         d = event["data"]
         mr = self.reviews.get(number(d, "mr_id"))
         require(mr and mr["status"] != "merged", "审稿单已处理，请同步")
         current = self.blocks.get(mr["block_key"], {})
         require(d["signature"] == signature(mr, current), "你看到的版本已变化，请重新核对")
+        if event["action"] == "comment":
+            string(d, "reason", 3000)
+            return {"mr_id": mr["id"]}
         require(mr["base_hash"] == current.get("hash"), "同段冲突，作者需先合并两份文字再送审")
         if event["action"] == "merge":
             require(mr["status"] == "approved", "当前稿件尚未通过他人审核")
@@ -275,7 +303,8 @@ class Team:
             "请求标识或所属项目不正确",
             400,
         )
-        fingerprint = _hash(event)
+        # A transport retry can receive a new server timestamp.
+        fingerprint = _hash({k: v for k, v in event.items() if k != "at"})
         if rid in self.receipts:
             previous, result = self.receipts[rid]
             require(previous == fingerprint, "这个请求编号已经用于其他内容")
@@ -294,8 +323,11 @@ class Team:
             result = {"joined": True}
         elif action == "submit":
             result = self._submit(event, seq)
-        elif action in ("review", "merge"):
+        elif action in ("review", "merge", "comment"):
+            mr = self.reviews.get(number(d, "mr_id"))
+            previous = self.blocks.get(mr["block_key"], {}) if mr else {}
             result = self._decision(event, seq)
+            self._record(event, mr, previous, mr["proposal"], mr["source"])
         elif action == "section":
             sid = max(self.sections, default=0) + 1
             self.sections[sid] = {"id": sid, "title": string(d, "title")}
@@ -363,6 +395,7 @@ class Team:
             "sections": list(self.sections.values()),
             "blocks": ordered,
             "reviews": reviews,
+            "timeline": self.timeline,
         }
 
     def view(self):

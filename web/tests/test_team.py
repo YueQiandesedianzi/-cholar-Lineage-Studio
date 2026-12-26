@@ -163,6 +163,37 @@ class TeamTest(unittest.TestCase):
             details.setdefault("verdict", "approve")
         return send(client, action, mr_id=mid, signature=review["preview"]["signature"], **details)
 
+    def test_comment_history_and_version_guard(self):
+        self.pair()
+        a, b = self.a, self.b
+        initial = self.draft(a, 1, "第一句")
+        mid = self.success(send(a, "submit", **initial))["result"]["mr_id"]
+        review = self.success(send(b))["project"]["reviews"][0]
+        self.assertEqual(self.decision(b, mid, "comment", reason="  ").status_code, 400)
+        self.success(self.decision(b, mid, "comment", reason="请核对组别"))
+        project = self.success(send(a))["project"]
+        self.assertEqual(project["reviews"][0]["status"], "open")
+        self.assertEqual(project["timeline"][-1]["reason"], "请核对组别")
+        updated = initial.copy()
+        updated.update(text="实验组 [证据 #1]", mr_id=mid,
+                       block_key=review["block_key"], old_hash=review["proposal"]["hash"])
+        self.success(send(a, "submit", **updated))
+        self.assertEqual(self.decision(b, mid, "comment", reason="过期意见").status_code, 409)
+        self.success(send(b))
+        self.success(self.decision(b, mid))
+        self.success(self.decision(b, mid, "comment", reason="组别已确认"))
+        self.success(self.decision(b, mid, "merge"))
+        history = self.success(send(a))["project"]["timeline"]
+        self.assertEqual(history, cached(b)["project"]["timeline"])
+        self.assertEqual([e["action"] for e in history],
+                         ["submit", "comment", "submit", "review", "comment", "merge"])
+        self.assertTrue(all(e["at"] for e in history))
+        self.assertEqual(history[0]["source"], history[1]["source"])
+        self.assertEqual(history[2]["before"], initial["text"])
+        self.assertEqual(history[-1]["before"], "")
+        self.assertEqual(history[-1]["actor"], "周宁")
+        self.assertEqual(history[-1]["author"], "林晓")
+
     def test_two_authors_round_trip(self):
         self.pair()
         a, b = self.a, self.b

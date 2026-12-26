@@ -112,6 +112,8 @@ def compose(page, sid, text):
     click(page, "go:write")
     page.locator("#chapter").select_option(str(sid))
     page.locator("#body").fill(text)
+    if page.locator("#proofTray").is_hidden():
+        click(page, "tray")
     click(page, "insert:" + str(sid))
     assert f"[证据 #{sid}]" in page.locator("#body").input_value()
 
@@ -127,6 +129,97 @@ def export(page):
     with page.expect_download() as download:
         click(page, "export:3")
     return download.value.path().read_bytes()
+
+
+def check_reading(a, b):
+    """Amend a middle paragraph, keep its neighbours, discuss and merge it."""
+    first = "不同研究采用的修复温度和时间并不相同。比较恢复率之前，需要先说明各组的测试条件。"
+    middle = "示例 A 在 60 ℃ 下修复 2 h 后，强度恢复到初始值的 82%。[证据 #1]"
+    last = "后文按试样尺寸、拉伸速率和重复次数整理实验方法，便于逐项核对。"
+    original = first + "\n\n" + middle + "\n\n" + last
+    click(a, "go:write")
+    a.locator("#chapter").select_option("1")
+    a.locator("#body").fill(original)
+    click(a, "submit")
+    click(b, "refresh")
+    click(b, "go:review")
+    approve(b)
+    click(b, "merge")
+    click(a, "refresh")
+    click(a, "go:write")
+    if a.locator("#proofTray").is_visible():
+        click(a, "tray")
+    assert "周宁" in a.locator("#part-2 .byline").inner_text()
+    a.locator(".reader .passage").nth(1).click()
+    idle(a)
+    assert a.locator("#body").input_value() == middle
+    assert "50 mm/min" in a.locator(".reader").inner_text()
+    revised = middle.replace("强度恢复到", "实验组的拉伸强度恢复至")
+    a.locator("#body").fill(revised)
+    assert a.locator("#proofTray").is_hidden()
+    width = a.locator("#body").bounding_box()["width"]
+    shot(a, "34-edit")
+    click(a, "expand")
+    assert a.locator("#body").bounding_box()["width"] > width
+    shot(a, "35-wide", False)
+    click(a, "expand")
+    click(a, "tray")
+    shot(a, "36-proof", False)
+    click(a, "tray")
+    click(a, "edition:main")
+    assert "实验组的拉伸" not in a.locator(".reader").inner_text()
+    click(a, "edition:preview")
+    assert a.locator("#body").input_value() == revised
+    click(a, "whole")
+    changed = original.replace(middle, revised)
+    assert a.locator("#body").input_value() == changed
+    click(a, "submit")
+    click(b, "refresh")
+    click(b, "go:review")
+    assert b.locator(".proposal ins").count() and b.locator(".proposal del").count()
+    assert first in b.locator(".reader").inner_text()
+    assert last in b.locator(".reader").inner_text()
+    shot(b, "37-review")
+    comment = "与原句对照后，建议保留“实验组”，并确认强度指标的具体定义。"
+    b.locator("#commentText").fill(comment)
+    b.locator("#reason").fill("请保留实验条件")
+    click(b, "comment")
+    assert b.locator("#reason").input_value() == "请保留实验条件"
+    b.locator("#reason").fill("")
+    a.evaluate("checkTeamUpdates()")
+    assert "查看新动态" in a.locator("#update").inner_text()
+    click(a, "refresh")
+    assert comment in a.locator(".discussion").inner_text()
+    assert a.locator('[data-act="revise"]').count() == 1
+    click(b, "mode:history")
+    assert comment in b.locator(".timeline").inner_text()
+    shot(b, "38-timeline")
+    b.locator("#filterSection").select_option("2")
+    assert comment not in b.locator(".timeline").inner_text()
+    click(b, "mode:review")
+    approve(b)
+    click(b, "merge")
+    click(a, "refresh")
+    click(a, "go:review")
+    assert "实验组的拉伸" in a.locator(".reader").inner_text()
+    click(a, "mode:ranking")
+    assert a.locator(".ranking li").count() == 2
+    shot(a, "39-ranking")
+    totals = a.locator(".ranking li").evaluate_all(
+        "rows=>rows.map(row=>parseInt(row.querySelector('.pair > b').textContent))"
+    )
+    assert totals[0] >= totals[1] > 0
+    click(a, "rank:submit")
+    assert a.locator(".ranking li").count() == 2
+    a.set_viewport_size(MOBILE)
+    click(a, "sheet")
+    assert a.locator(".reader").is_visible()
+    a.locator(".reader .passage").nth(1).click()
+    idle(a)
+    assert a.locator("#body").input_value() == revised
+    assert a.locator("body").evaluate("el => el.scrollWidth <= innerWidth")
+    a.set_viewport_size(DESKTOP)
+    print("Paragraph editing, comparison, discussion, history, ranking and mobile passed.", flush=True)
 
 
 def journey(lab, a, b):
@@ -173,6 +266,9 @@ def journey(lab, a, b):
     a.locator("#body").fill("示例 A 在 60 ℃ 下修复 2 h 后，实验组强度恢复到初始值的 82%。[证据 #1]")
     shot(a, "14-revise")
     click(a, "submit")
+    click(b, "refresh")
+    click(b, "compare:prior")
+    assert "2 h" in b.locator(".proposal").inner_text()
     click(a, "go:review")
     approve(a)
     shot(a, "15-approved")
@@ -226,6 +322,9 @@ def journey(lab, a, b):
     shot(a, "23b-switch")
     click(a, "enterTeam")
     assert "团队稿 v5" in a.locator("#status").inner_text()
+    click(a, "refresh")
+    confirm(a, secret=KEY)
+    check_reading(a, b)
     if DIRECTORY:
         origin = a.url.split("/#")[0].rstrip("/")
         a.goto(origin + "/classic", wait_until="networkidle")

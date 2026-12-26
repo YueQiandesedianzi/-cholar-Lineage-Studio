@@ -33,8 +33,8 @@ const esc = (t) =>
 
 const $ = (q) => document.querySelector(q);
 const pages = {
-  task: '我的任务',
-  write: '章节写作',
+  task: '项目首页',
+  write: '全文写作',
   book: '文献与证据',
   review: '审核',
   version: '版本与导出',
@@ -174,8 +174,10 @@ function stash(changed = true) {
   }
   const prev = read(draft.key);
   if (prev && prev.revisionId !== draft.revisionId) {
+    const selection = focused();
     draft.key = prefix() + uid();
-    toast('另一页也保存了草稿，两份已分别保留在「我的任务」。');
+    if (selection) selection.key = draft.key;
+    toast('另一页也保存了草稿，两份已分别保留在「项目首页」。');
   }
   draft.revisionId = uid();
   try {
@@ -223,6 +225,7 @@ function makeDraft(item, request = null) {
   };
 }
 function chooseChapter(id, preferred = null) {
+  focusPart = null;
   sid = id;
   cardId = evidence()[0]?.id;
   const block = chapterBlocks().find((b) => b.key === preferred) || chapterBlocks()[0];
@@ -232,6 +235,8 @@ function chooseChapter(id, preferred = null) {
     (section() ? makeDraft(block) : null);
 }
 function openDraft(copy) {
+  focusPart = null;
+  readOnlyMain = false;
   draft = copy;
   sid = draft.section_id;
   blockKey = draft.block_key;
@@ -294,7 +299,7 @@ async function load() {
   if (!draft && section()) chooseChapter(sid);
   if (!papers.some((p) => p.id === paperId)) paperId = papers[0]?.id;
   if (!getCard(cardId)) cardId = cards.find((c) => c.status === 'pending')?.id || cards[0]?.id;
-  if (page === 'write' && draft && !draft.time && !draft.mr_id && section())
+  if (draft && !draft.time && !draft.mr_id && (!focused() || page !== 'write') && section())
     chooseChapter(sid, blockKey);
   if (page === 'review') {
     const id = mr?.id ?? active()[0]?.id;
@@ -312,21 +317,27 @@ function navigate(next) {
     $('#body').setSelectionRange(savedPoint, savedPoint);
 }
 function render() {
+  $('#root').dataset.page = page;
   $('#identity').textContent = person ? '署名 · ' + person : '设置署名';
-  $('#page').textContent = pages[page];
+  $('#page').textContent = ['write', 'review'].includes(page)
+    ? team
+      ? '上次同步 · ' + memberTime(team.synced)
+      : title()
+    : pages[page];
   $('#status').textContent = team
     ? (offline ? '同步未确认 · 缓存 v' : '团队稿 v') + project.head
     : '本地项目 · 主干 #' + project.head;
+  $('#update').classList.remove('tag');
   $('#update').textContent = team ? '同步更新' : '刷新';
   $('#scope').textContent = team
     ? '团队稿 · 上次同步 ' + memberTime(team.synced) + ' · 个人草稿仅在此浏览器'
     : '本地项目 · 署名仅用于记录，未连接远端仓库';
   $('#identity').dataset.act = team ? 'go:sync' : 'settings';
   $('#classic').hidden = $('#tryDemo').hidden = !!team;
-  $('.intro h1').textContent = team ? title() : '分章写综述，逐句核对证据';
+  $('.intro h1').textContent = team ? title() : '和同伴一起写文献综述';
   $('.intro p').textContent = team
     ? '写完本章后送审。点「同步更新」取回同伴的稿件、意见和合入结果。'
-    : '作者补上出处，审核人对照原文，主编将通过的修改合入同一份稿件。';
+    : '从论文中摘录原句，分章写作、互相审核，最后导出一份带出处的综述。';
   $('#notice').innerHTML = report.ok
     ? ''
     : `<div class="pad warn">工作数据与历史有差异，已阻止覆盖。请先<a href="/api/backup/db">下载备份</a>，再<a href="/api/consistency" target="_blank" rel="noopener">对照两份内容</a>。</div>`;
@@ -340,23 +351,24 @@ function render() {
  <div class="person"><div class="meta">${esc(person || '还未署名')}</div>${team ? button('leaveTeam', '切回本机项目', 'link') : button('settings', '项目与署名', 'link')}</div>`;
   pane.innerHTML = {
     task: home,
-    write: editor,
+    write: studioView,
     book: team ? sharedLibrary : library,
-    review: reviewPage,
+    review: studioView,
     version: versions,
     sync: syncPage,
   }[page]();
   if (page === 'write' && draft) showBindings();
+  if (page === 'write' || page === 'review') alignReading();
 }
 function nextAction() {
   if (!person)
     return [
       title(),
       '首次使用',
-      '先为这篇综述设置署名',
-      '填写署名，进入当前项目。新建独立综述可使用空白库，也可以先试用合成示例。',
-      'settings',
-      '设置署名并进入',
+      '从一篇论文开始',
+      '导入论文摘要，选一句能支持结论的原文，把它放到要写的章节里。',
+      'go:book',
+      '整理文献与证据',
       0,
     ];
   if (team) {
@@ -480,12 +492,13 @@ function home() {
     return '<div class="card focus"><h2>先核对工作数据和历史的差异</h2><p>已保留两份内容。请下载备份，按仓库的数据保护指南在副本上处理。</p><a href="/api/backup/db" class="btn primary">下载备份</a></div>';
   const [chapter, status, heading, desc, action, caption, step] = nextAction();
   const steps = [
-    ['作者补证', '让正文连到可核对的原句。'],
-    ['审核人核验', '逐项检查，或带理由退回。'],
-    ['主编合稿', '查看修订，合入团队稿。'],
-    ['成员取稿', '核对版本，导出带出处的正文。'],
+    ['book', '整理文献', '摘录可以引用的原句'],
+    ['write', '分章写作', '对照全文修改段落'],
+    ['review', '互相审核', '对比修改，核对出处'],
+    ['version', '合稿导出', '保留版本与参考原文'],
   ];
-  return `<div class="grid"><div class="stack">
+  return `<div class="steps">${steps.map(([key, name, tip], i) => button('go:' + key, `<span>${ico(key)} 0${i + 1}</span><b>${name}</b><small>${tip}</small>`, 'stepLink')).join('')}</div>
+  <div class="grid"><div class="stack">
  <div class="card focus"><div class="pair"><b>${esc(chapter)}</b>${tag(status, step === 0)}</div>
  <h2>${esc(heading)}</h2><p class="muted line">${esc(desc)}</p>
  ${button(action, caption + ico('arrow', 'sm'), 'btn primary')}</div>
@@ -523,8 +536,26 @@ function home() {
        `<div class="pair taskline">${button('go:' + key, name, 'link')}<span class="meta">${n}</span></div>`,
    )
    .join('')}</div></div>
- <aside class="box"><h3>从草稿到交付</h3><div class="path mt">${steps.map(([name, tip], i) => `<div class="it ${i === step ? 'now' : i < step ? 'done' : ''}"><div class="num">${i < step ? ico('check') : i + 1}</div><div><b>${name}</b><div class="meta">${tip}</div></div></div>`).join('')}</div>
- <hr class="rule"><div class="meta">${team ? `上次同步 ${esc(memberTime(team.synced))} · ${button('go:sync', '查看动态', 'link')}` : '第一次使用？<a href="/demo/#overview">先练习一次补证与退回</a>。示例独立保存。'}</div></aside></div>`;
+ <aside class="box example">${
+   person || team || project.blocks.length
+     ? `<div class="pair"><h3>章节进度</h3>${button('go:write', '查看全文 ↗', 'link')}</div>
+ ${
+   project.sections
+     .map((ch) => {
+       const waiting = active().some((r) =>
+         eventsForProject().some((e) => e.mr_id === r.id && e.section_id === ch.id),
+       );
+       const done = project.blocks.some((b) => b.content.section_id === ch.id);
+       return `<div class="pair taskline">${button('chapterOpen:' + ch.id, esc(ch.title), 'link')}${tag(waiting ? '送审中' : done ? '已合入' : '待写', waiting)}</div>`;
+     })
+     .join('') || '还没有章节。'
+ }
+ <p class="meta mt">${team ? '上次同步 ' + esc(memberTime(team.synced)) : '私有仓库连接后，可与同伴跨电脑协作。'}</p>${button('go:sync', team ? '同步与团队动态 ↗' : '连接团队 ↗', 'link')}`
+     : `<div class="pair"><h3>一句结论，怎么查出处？</h3>${tag('合成示例')}</div>
+ <div class="sample"><b>综述正文</b><p>处理组的拉伸强度高于对照组。<span class="ref">[1]</span></p></div>
+ <div class="src"><b>[1] 对应的论文原句</b><p>合成试验 A 中，处理组的拉伸强度为 8.4&nbsp;MPa，对照组为 6.0&nbsp;MPa，测试温度为 23&nbsp;°C。</p></div>
+ <a href="/demo/#overview" class="btn mt">试一次原文核对 ${ico('arrow', 'sm')}</a>`
+ }</aside></div>`;
 }
 
 function chooser() {
@@ -561,10 +592,13 @@ function editor() {
   const card = options.find((c) => c.id === cardId) || options[0];
   const blocks = chapterBlocks();
   const stale = outdated();
-  return `<div class="grid"><div class="stack">
+  const part = focused();
+  return `<div class="stack editPane">
  ${chooser()}
  ${blocks.length > 1 ? `<label>正文段落<select id="block">${blocks.map((b, i) => option(b.key, `第 ${i + 1} 段 · ${b.content.text?.slice(0, 24) || '空段落'}`, blockKey)).join('')}</select></label>` : ''}
- <div class="pair"><h2>${esc(draft.section_title)}</h2>${tag(draft.mr_id ? '修订审稿单 #' + draft.mr_id : '个人草稿')}</div>
+ <div class="pair"><div class="byline">${portrait(person, true)}<b>${esc(person || '我')}</b>${draft.mr_id ? '修订 #' + draft.mr_id : '本机编辑'}</div>
+ <div class="row">${button('expand', largeEditor ? '恢复对照' : '放大编辑', 'link')}
+ <button type="button" class="btn compact" data-act="tray" aria-expanded="${trayOpen}" aria-controls="proofTray">${trayOpen ? '收起证据' : '查看证据 ' + options.length}</button></div></div>
  ${draft.feedback ? note('审核意见　' + draft.feedback) : ''}
  ${draft.resolved_against && !stale ? `<div class="box stack"><h3>已合入的团队稿</h3><p class="prose">${esc(blocks.find((b) => b.hash === draft.resolved_against)?.content.text)}</p><small>请把需要保留的文字合到下方。重新送审后仍需同伴审核。</small></div>` : ''}
  ${
@@ -578,18 +612,18 @@ function editor() {
  }`
      : ''
  }
- <div class="box stack"><div class="pair"><label for="body"><b>章节正文</b></label>${button('go:book', '管理证据', 'link')}</div>
- <textarea class="editor" id="body" placeholder="写下你要表达的结论，将光标放在句末，选择一条原文插入出处。">${esc(draft.text)}</textarea>
- <div id="bindings"></div><small id="savehint" role="status">${savedStatus()}</small></div>
+ <div class="pair"><label for="body"><b>${part ? '第 ' + (part.index + 1) + ' 段' : '正文'}</b></label>${part ? button('whole', '编辑完整正文', 'link') : ''}<small id="savehint" role="status">${savedStatus()}</small></div>
+ <textarea class="editor" id="body" placeholder="写下结论，在句末点击「查看证据」插入出处。">${esc(editorValue())}</textarea>
+ <div id="bindings"></div>
  <div class="row">${button('submit', draft.outbox ? '重试送审' : draft.mr_id ? '修改后重新送审' : '提交审核', 'btn primary', stale || !report.ok)}
  ${button('download', '下载草稿', 'btn')}${draft.time ? button('discard', '移除草稿', 'link') : ''}</div>
- <small>${team ? '送审后同伴可取回这一版。审核并合入后才会更新团队正文。' : '送审保存在本地项目。合并前，团队稿保持原样。'}</small>
- </div><aside class="box stack"><h3>本章原文</h3>
+ <small>${part ? '送审会包含同一正文块中其他未提交的修改。' : ''}${team ? '送审后同步给同伴。审核并合入后才会更新团队正文。' : '送审保存在本地项目。合并前，团队稿保持原样。'}</small>
+ <aside class="box stack" id="proofTray" ${trayOpen ? '' : 'hidden'}><div class="pair"><h3>本章证据</h3>${button('go:book', '管理证据', 'link')}</div>
  ${
    card
      ? `<select id="citeCard" aria-label="选择已核验证据">${options.map((c) => option(c.id, '#' + c.id + ' · ' + c.field + ' · ' + c.paper_title, card.id)).join('')}</select>
- ${source(card)}${button('insert:' + card.id, '在光标处插入出处', 'btn weak wide')}
- <small>插入后仍需确认原文支持正文中的数值、组别和条件。</small>`
+ <p class="prose">${esc(card.excerpt)}</p>
+ <div class="pair">${button('insert:' + card.id, '在光标处插入出处', 'btn weak compact')}<details><summary>核对来源</summary>${source(card)}</details></div>`
      : `<p class="muted">先在「文献与证据」核对原句并挂到本章。</p>${button('go:book', '为本章补证', 'btn primary')}`
  }
  </aside></div>`;
@@ -655,6 +689,7 @@ async function submit() {
     if (retry) retry.textContent = '重试送审';
     throw error;
   });
+  readOnlyMain = false;
   page = 'review';
   mr = { id: response.mr_id };
   try {
@@ -751,8 +786,7 @@ function revisionPanel() {
       ),
     )
     .join('');
-  const detail = `<div class="pair"><h2>${esc(mr.title)}</h2>${tag(statusNames[mr.status] || mr.status, true)}</div>
- <div class="meta">#${mr.id} · 作者 ${esc(mr.author)} · ${team ? '第 ' + mr.revision + ' 版' : '送审稿 #' + preview.source_commit_id} · ${mr.review_status.approvals} / ${mr.review_status.required_approvals} 人通过</div>${feedback}`;
+  const detail = `<div class="pair"><div class="byline">${portrait(mr.author)}<b>${esc(mr.author)}</b>${team ? '第 ' + mr.revision + ' 版' : '送审稿 #' + preview.source_commit_id}　·　${mr.review_status.approvals} / ${mr.review_status.required_approvals} 人通过</div>${tag(statusNames[mr.status] || mr.status, true)}</div>${feedback}`;
   if (!writable || preview.changes.length !== 1 || !content?.proofs)
     return detail + '<a href="/classic#collaboration">在高级工具中审阅多项改动与冲突</a>';
   const refs = Object.keys(content.proofs).map(getCard);
@@ -765,8 +799,8 @@ function revisionPanel() {
   );
   const blocked = preview.stale || preview.conflict_count || invalid || !report.ok;
   return `${detail}<div class="grid reviewGrid"><section class="stack">
- <div class="box stack proposal"><h3>本次送审</h3><p class="prose paper excerpt">${esc(content.text)}</p>
- <hr class="rule"><b>当前团队稿</b><p class="muted prose">${esc(proposal.ours_content?.text || '本章首次提交')}</p></div>
+ <div class="box stack proposal">${compareProposal()}</div>
+ ${comments()}
  ${preview.stale ? `${note('提交后有更新，请刷新预览再决定。')}${button('preview', '刷新合并预览')}` : ''}
  ${preview.conflict_count ? (team ? note('同一段已经有更新。请原作者对照两份文字，修订后重新送审。') : '<a href="/classic#collaboration">同一段有冲突，到高级工具逐项处理</a>') : ''}
  ${invalid ? note('引用已变更。请作者重新核验、更新出处并送审。') : ''}
@@ -783,14 +817,14 @@ function revisionPanel() {
  <div class="row mt8">${button('approve', '审核通过', 'btn primary', !!blocked)}${button('return', '退回修改', 'btn', preview.stale || !!(team && preview.conflict_count))}</div></div>`
  }
  ${mr.status === 'approved' ? button('merge', '确认合入团队稿', 'btn primary', !!blocked) : ''}
- </section><aside class="stack">${refs.map((c) => `<div class="box">${source(c)}</div>`).join('')}</aside></div>`;
+ </section><aside class="stack">${refs.map((c) => (c ? `<div class="reviewProof"><b>证据 #${c.id} · ${esc(c.paper_title)}</b><div>${esc(c.excerpt)}</div><details><summary>核对来源</summary>${source(c)}</details></div>` : note('原文不可用'))).join('')}</aside></div>`;
 }
 function reviewPage() {
   const entries = active();
   return `<div class="stack"><div class="pair"><b>待处理 · ${entries.length}</b>
  ${entries.length ? `<select aria-label="选择审稿单" id="reviewSelect">${entries.map((r) => option(r.id, '#' + r.id + ' ' + r.title + ' · ' + r.author + ' · ' + statusNames[r.status], mr?.id)).join('')}</select>` : ''}
  ${team ? '' : '<a href="/classic#collaboration">高级审核</a>'}</div>
- ${mr ? revisionPanel() : `<div class="card focus"><h2>目前没有待审稿件</h2><p>写完章节并插入出处后，从写作页送审。</p>${button('go:write', '打开章节写作', 'btn primary')}</div>`}</div>`;
+ ${mr ? revisionPanel() : `<div class="card focus"><h2>目前没有待审稿件</h2><p>写完章节并插入出处后，从写作页送审。</p>${button('go:write', '打开全文写作', 'btn primary')}</div>`}</div>`;
 }
 function versions() {
   return `<div class="grid"><section class="stack">
@@ -905,6 +939,7 @@ function settings() {
   );
 }
 async function seeReview(id) {
+  readOnlyMain = false;
   mr = team ? teamReview(id) : id ? await api(reviewUrl(id)) : null;
   navigate('review');
 }
@@ -943,7 +978,7 @@ function showCitation(id, rebind = false) {
     const mark = `[证据 #${id}]`;
     el.setRangeText(mark, el.selectionStart, el.selectionStart, 'end');
     el.focus();
-    draft.text = el.value;
+    patchDraft(el.value);
   }
   draft.proofs[id] = card.revision;
   stash();
@@ -958,7 +993,17 @@ async function action(raw) {
   if (
     team &&
     !credential &&
-    ['refresh', 'approve', 'return', 'merge', 'submit', 'share', 'tag', 'addSection'].includes(kind)
+    [
+      'refresh',
+      'comment',
+      'approve',
+      'return',
+      'merge',
+      'submit',
+      'share',
+      'tag',
+      'addSection',
+    ].includes(kind)
   ) {
     requestCredential(async () => {
       if (['share', 'tag', 'addSection'].includes(kind)) modal.close();
@@ -974,6 +1019,53 @@ async function action(raw) {
   }
   if (!project) return;
   switch (kind) {
+    case 'tray': {
+      trayOpen = !trayOpen;
+      $('#proofTray').hidden = !trayOpen;
+      const toggle = $('[data-act="tray"]');
+      toggle.textContent = trayOpen ? '收起证据' : '查看证据 ' + evidence().length;
+      toggle.setAttribute('aria-expanded', String(trayOpen));
+      break;
+    }
+    case 'expand':
+      largeEditor = !largeEditor;
+      $('.studio').classList.toggle('large', largeEditor);
+      $('[data-act="expand"]').textContent = largeEditor ? '恢复对照' : '放大编辑';
+      break;
+    case 'sheet':
+      $('.studio').classList.toggle('sheetOnly');
+      alignReading();
+      break;
+    case 'edition':
+      readOnlyMain = id === 'main';
+      $('.reader').innerHTML = readingSheet();
+      alignReading();
+      break;
+    case 'passage':
+      return selectPassage(id, +num);
+    case 'chapterOpen':
+      chooseChapter(+id);
+      readOnlyMain = false;
+      navigate('write');
+      break;
+    case 'whole':
+      focusPart = null;
+      render();
+      break;
+    case 'mode':
+      return dockMode(id);
+    case 'compare':
+      $('.proposal').innerHTML = compareProposal(id === 'prior');
+      break;
+    case 'rank':
+      $('#secondaryDock').innerHTML = rankingView(id);
+      break;
+    case 'discuss':
+      $('#commentText').focus();
+      break;
+    case 'comment':
+      await postComment();
+      break;
     case 'linkTeam':
       await setupTeam(id === 'create');
       break;
@@ -991,6 +1083,7 @@ async function action(raw) {
       break;
     case 'writeWith':
       if (sid !== +num) chooseChapter(+num);
+      trayOpen = true;
       cardId = +id;
       navigate('write');
       break;
@@ -1216,7 +1309,7 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'body') {
-    draft.text = e.target.value;
+    patchDraft(e.target.value);
     const submitButton = $('[data-act="submit"]');
     if (draft.outbox && submitButton)
       submitButton.textContent = draft.mr_id ? '修改后重新送审' : '提交审核';
@@ -1226,6 +1319,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const { id, value } = e.target;
+  if (id === 'filterSection') $('#secondaryDock').innerHTML = timelineView(+value);
   if (id === 'chapter') {
     if (+value !== sid) chooseChapter(+value);
     render();

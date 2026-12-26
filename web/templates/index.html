@@ -4,186 +4,38 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>溯文 ReviewGit · 高级工具</title>
-<style>
-  :root { --blue:#2563eb; --amber:#f59e0b; --green:#16a34a; --red:#dc2626; --gray:#64748b; --line:#e2e8f0; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: "Segoe UI","Microsoft YaHei",system-ui,sans-serif; color:#0f172a; background:#f8fafc; }
-  header { background:#0f172a; color:#fff; padding:14px 22px; display:flex; align-items:baseline; gap:14px; }
-  header h1 { margin:0; font-size:20px; }
-  header .tag { font-size:12px; color:#94a3b8; }
-  nav { display:flex; gap:4px; padding:10px 22px; background:#fff; border-bottom:1px solid var(--line); }
-  nav button { border:1px solid transparent; background:transparent; padding:8px 16px; font-size:14px; cursor:pointer; border-radius:8px; color:#334155; }
-  nav button.active { background:#eff6ff; color:var(--blue); border-color:#bfdbfe; font-weight:600; }
-  main { padding:20px 22px; max-width:1440px; margin:0 auto; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:16px; }
-  .grid .card { min-width:0; }
-  .actions { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
-  pre.code { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:6px; overflow:auto; max-height:300px; white-space:pre-wrap; word-break:break-word; font-size:12px; }
-  .three { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  .three pre { min-height:72px; margin:4px 0; }
-  .badge.open { background:#dbeafe; color:#1e40af; }
-  .badge.approved,.badge.merged { background:#dcfce7; color:#166534; }
-  .badge.needs_changes,.badge.conflict { background:#fee2e2; color:#991b1b; }
-  .badge.closed { background:#e2e8f0; color:#475569; }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  .commit { border-left:3px solid #bfdbfe; padding:6px 10px; margin:8px 0; }
-  .scroll { max-height:420px; overflow:auto; }
-  label.field { display:block; margin:10px 0 4px; font-size:12px; color:#475569; }
-  @media (max-width:700px) { .three { grid-template-columns:1fr; } }
-  .panel { display:none; }
-  .panel.active { display:block; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
-  .card h2 { margin:0 0 12px; font-size:16px; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
-  /* flex 子项默认 min-width:auto，会让长选项的 select 撑破窄屏；显式允许收缩 */
-  .row > * { min-width:0; }
-  select, input, textarea { max-width:100%; }
-  input, textarea, select { border:1px solid #cbd5e1; border-radius:6px; padding:7px 10px; font-size:14px; font-family:inherit; }
-  input[type=text], textarea { width:100%; }
-  textarea { min-height:70px; resize:vertical; }
-  button.primary { background:var(--blue); color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
-  button.small { background:#fff; border:1px solid #cbd5e1; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px; }
-  button.ok { color:var(--green); border-color:#bbf7d0; background:#f0fdf4; }
-  button.bad { color:var(--red); border-color:#fecaca; background:#fef2f2; }
-  button.warn { color:var(--amber); border-color:#fde68a; background:#fffbeb; }
-  table { width:100%; border-collapse:collapse; background:#fff; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
-  th { background:#f8fafc; color:#475569; font-weight:600; }
-  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; }
-  .badge.pending { background:#fef3c7; color:#92400e; }
-  .badge.verified { background:#dcfce7; color:#166534; }
-  .badge.rejected { background:#fee2e2; color:#991b1b; }
-  .muted { color:var(--gray); font-size:12px; }
-  .section-item { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed var(--line); }
-  .section-item .title { flex:1; }
-  .hint { background:#f1f5f9; border-left:3px solid #94a3b8; padding:8px 12px; font-size:12px; color:#475569; border-radius:0 6px 6px 0; margin-bottom:12px; }
-
-  /* 通知（替代 alert） */
-  #toasts { position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:8px; z-index:50; max-width:min(420px,calc(100vw - 36px)); }
-  .toast { background:#0f172a; color:#e2e8f0; border-radius:8px; padding:10px 12px; font-size:13px;
-           box-shadow:0 6px 18px rgba(15,23,42,.18); display:flex; gap:10px; align-items:flex-start; }
-  .toast.success { background:#14532d; }
-  .toast.error { background:#7f1d1d; }
-  .toast .msg { flex:1; white-space:pre-wrap; word-break:break-word; }
-  .toast button { background:transparent; border:1px solid rgba(255,255,255,.35); color:inherit;
-                  border-radius:6px; font-size:12px; padding:2px 8px; cursor:pointer; }
-
-  /* 对话框（替代 confirm / prompt） */
-  #modal-root:empty { display:none; }
-  .modal-mask { position:fixed; inset:0; background:rgba(15,23,42,.45); display:flex; align-items:center;
-                justify-content:center; z-index:60; padding:20px; }
-  .modal { background:#fff; border-radius:12px; padding:20px; max-width:480px; width:100%;
-           box-shadow:0 20px 50px rgba(15,23,42,.3); }
-  .modal h3 { margin:0 0 10px; font-size:16px; }
-  .modal p { margin:0 0 12px; font-size:13px; color:#475569; white-space:pre-wrap; }
-  .modal .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
-
-  /* 顶部身份设置 */
-  header .identity { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:12px; color:#94a3b8; }
-  header .identity input { width:130px; padding:4px 8px; font-size:12px; border-radius:6px;
-                           border:1px solid #334155; background:#1e293b; color:#e2e8f0; }
-
-  /* 卡片工具栏 / 筛选 / 批量 / 键盘流 */
-  .toolbar { border:1px solid var(--line); border-radius:8px; padding:10px; background:#f8fafc; margin-bottom:12px; }
-  .toolbar select { max-width:200px; }
-  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-  .chip { border:1px solid #cbd5e1; background:#fff; border-radius:999px; padding:4px 12px;
-          font-size:12px; cursor:pointer; color:#334155; }
-  .chip.active { border-color:var(--blue); background:#eff6ff; color:var(--blue); font-weight:600; }
-  .card-item { border-radius:8px; }
-  .card-item.focused { background:#eff6ff; box-shadow:inset 3px 0 0 var(--blue); }
-  .card-check { margin:4px 8px 0 0; }
-  ins.diff-add { background:#dcfce7; color:#166534; text-decoration:none; border-radius:3px; }
-  del.diff-del { background:#fee2e2; color:#991b1b; border-radius:3px; }
-  .diff-preview { font-size:12px; color:#475569; margin-top:4px; }
-  .kbd { border:1px solid #cbd5e1; border-bottom-width:2px; border-radius:4px; padding:0 4px;
-         font-family:ui-monospace,Consolas,monospace; font-size:11px; background:#fff; }
-
-  /* 五步向导 */
-  .steps { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px; }
-  .step { border:1px solid var(--line); border-radius:8px; background:#fff; }
-  .step.done { border-color:#bbf7d0; background:#f0fdf4; }
-  .step.current { border-color:var(--blue); background:#eff6ff; box-shadow:0 0 0 2px #bfdbfe inset; }
-  .step.blocked { border-color:#e2e8f0; background:#f8fafc; opacity:.85; }
-  .step-jump { display:flex; gap:8px; width:100%; text-align:left; background:transparent; border:0;
-               padding:10px; cursor:pointer; font:inherit; color:inherit; }
-  .step-no { flex:0 0 22px; width:22px; height:22px; border-radius:50%; background:#e2e8f0; color:#475569;
-             display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; }
-  .step.done .step-no { background:#16a34a; color:#fff; }
-  .step.current .step-no { background:var(--blue); color:#fff; }
-  .step-body { display:flex; flex-direction:column; gap:2px; min-width:0; }
-  .step-body .muted { line-height:1.5; }
-  .step-flash { animation:flash 1.2s ease-out; }
-  @keyframes flash { 0% { box-shadow:0 0 0 4px #fde68a; } 100% { box-shadow:none; } }
-  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
-  @media (max-width:700px) { .two-col { grid-template-columns:1fr; } }
-
-  /* 批量提取与导入 */
-  .progress { height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin:10px 0; }
-  .progress span { display:block; height:100%; width:0; background:var(--blue); transition:width .2s; }
-  .list-check { display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px dashed var(--line); cursor:pointer; }
-  .list-check input { margin-top:4px; }
-  .result-list { margin:6px 0 0; padding-left:18px; }
-  .result-list li { font-size:12px; color:#475569; margin:2px 0; }
-
-  /* 三态：加载 / 空 / 错误 */
-  .state-loading, .state-error, .state-empty { padding:14px; border-radius:8px; font-size:13px; }
-  .state-loading { background:#f1f5f9; color:#475569; }
-  .state-loading::before { content:"⏳ "; }
-  .state-empty { background:#f8fafc; color:#64748b; border:1px dashed var(--line); }
-  .state-error { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
-  .state-error button { margin-left:8px; }
-
-  /* 无障碍：可见焦点与跳转链接 */
-  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:4px; }
-  .skip-link { position:absolute; left:-9999px; top:0; background:#fff; padding:8px 14px; z-index:100;
-               border:1px solid var(--blue); border-radius:0 0 8px 0; }
-  .skip-link:focus { left:0; }
-
-  /* 移动端 */
-  nav { overflow-x:auto; scrollbar-width:thin; }
-  nav button { white-space:nowrap; }
-  .scroll table { min-width:520px; }
-  @media (max-width:700px) {
-    header { flex-wrap:wrap; padding:12px 14px; gap:8px; }
-    header .identity { margin-left:0; width:100%; }
-    header .identity input { flex:1; width:auto; }
-    main { padding:12px 14px; }
-    .card { padding:12px; }
-    nav { padding:8px 12px; }
-    nav button { padding:8px 12px; }
-    button.primary, button.small { min-height:34px; }
-    .toolbar .row > * { flex:1 1 100%; }
-    .row select, .row input[type=text], .row textarea { width:100%; }
-    .chips { gap:6px; }
-  }
-</style>
+<link rel="stylesheet" href="/static/workbench.css">
+<link rel="stylesheet" href="/static/advanced.css">
 </head>
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
-<header>
-  <h1>溯文 ReviewGit · 高级工具</h1>
-  <span class="tag">导入 → 提取 → 核验 → 框架 → 分支/审核/合并/版本 · AI 提取为 Mock</span>
-  <a href="/" style="color:white">返回写作台</a>
-  <a href="/demo/#overview" style="color:#d4e4ff">证据链演示</a>
-  <span class="identity" title="用于提交作者 / 分支负责人 / 操作人；审核人单独填写">
-    当前身份
-    <input id="me" placeholder="你的名字" autocomplete="off" aria-label="当前身份（提交作者）">
-  </span>
+<header class="top">
+  <div class="topin pair">
+    {% include '_brand.html' %}
+    <div class="row">
+      <a href="/demo/#overview">试用合成示例</a>
+      <a class="btn" href="/">返回写作台</a>
+      <label class="identity">署名 <input id="me" placeholder="你的名字" autocomplete="off" aria-label="当前身份（提交作者）"></label>
+    </div>
+  </div>
 </header>
-<nav role="tablist" aria-label="功能分区">
-  <button data-tab="papers" id="tab-papers" role="tab" aria-selected="true" aria-controls="papers" class="active">文献</button>
+<div id="root">
+<div class="intro"><h1>高级工具</h1><p class="muted">批量整理文献，配置提取模板，核对证据与本地版本。</p></div>
+<div class="shell">
+<nav class="side" role="tablist" aria-label="高级工具">
+  <button data-tab="papers" id="tab-papers" role="tab" aria-selected="true" aria-controls="papers" class="active" aria-current="page">文献管理</button>
   <button data-tab="templates" id="tab-templates" role="tab" aria-selected="false" aria-controls="templates">提取模板</button>
   <button data-tab="extract" id="tab-extract" role="tab" aria-selected="false" aria-controls="extract">提取与核验</button>
   <button data-tab="outline" id="tab-outline" role="tab" aria-selected="false" aria-controls="outline">综述框架</button>
   <button data-tab="collaboration" id="tab-collaboration" role="tab" aria-selected="false" aria-controls="collaboration">协作与版本</button>
 </nav>
-<main id="main" tabindex="-1">
+<main class="panel" id="main" tabindex="-1">
+  <div class="pair toolbar toolHeading"><b id="toolTitle">文献管理</b><span class="tag">本地项目</span></div>
   <!-- 文献 -->
-  <section id="papers" role="tabpanel" aria-labelledby="tab-papers" class="panel active">
+  <section id="papers" role="tabpanel" aria-labelledby="tab-papers" class="toolPane active">
     <div class="card">
       <h2>批量导入题录</h2>
-      <div class="hint">支持 BibTeX / RIS 文本，或一行一个 DOI（勾选联网时用 Crossref 补全题录；取不到会列出来让你手工补全）。重复项按 DOI 或标题自动跳过，不会重复建库。</div>
+      <div class="hint">粘贴题录或读取文件。可联网从 Crossref 补全 DOI，重复的 DOI 或标题会自动跳过。</div>
       <div class="row">
         <select id="imp-format" aria-label="题录格式">
           <option value="bibtex">BibTeX</option>
@@ -191,33 +43,35 @@
           <option value="doi">DOI 列表</option>
         </select>
         <label class="muted"><input type="checkbox" id="imp-resolve" checked> DOI 联网补全</label>
-        <input type="file" id="imp-file" accept=".bib,.ris,.txt" style="flex:0 0 auto" aria-label="选择题录文件">
+      </div>
+      <div class="row">
+        <input type="file" id="imp-file" accept=".bib,.ris,.txt" aria-label="选择题录文件">
         <button class="small" onclick="guard(loadImportFile)">读取文件</button>
       </div>
       <textarea id="imp-text" placeholder="在此粘贴 BibTeX / RIS / DOI 列表…" aria-label="题录文本（BibTeX / RIS / DOI 列表）"></textarea>
       <div class="row" style="margin-top:8px">
-        <button class="primary" onclick="guard(importReferences)">导入</button>
+        <button class="primary" onclick="guard(importReferences)">批量导入</button>
         <button class="small" onclick="document.getElementById('imp-text').value = ''; document.getElementById('imp-result').innerHTML = '';">清空</button>
         <span class="muted" id="imp-summary"></span>
       </div>
       <div id="imp-result"></div>
     </div>
     <div class="card">
-      <h2>导入文献（标题 + 摘要）</h2>
-      <div class="hint">MVP 以"摘要"作为可抽取全文；摘录字段保证是摘要的真实子串。</div>
+      <h2>手动添加文献</h2>
+      <div class="hint">填写标题和摘要。提取工具从摘要中摘录原句，便于逐条核对。</div>
       <div class="row"><input id="p-title" placeholder="标题" aria-label="文献标题"></div>
       <div class="row"><input id="p-authors" placeholder="作者（可选）" aria-label="文献作者"><input id="p-year" placeholder="年份（可选）" style="width:120px" aria-label="文献年份"><input id="p-doi" placeholder="DOI（可选）" style="width:220px" aria-label="文献 DOI"></div>
       <div class="row"><textarea id="p-abstract" placeholder="摘要正文" aria-label="文献摘要正文"></textarea></div>
-      <div class="row"><button class="primary" onclick="addPaper()">导入</button></div>
+      <div class="row"><button class="primary" onclick="addPaper()">添加文献</button></div>
     </div>
     <div class="card"><h2>文献列表</h2><div id="paper-list"></div></div>
   </section>
 
   <!-- 模板 -->
-  <section id="templates" role="tabpanel" aria-labelledby="tab-templates" class="panel">
+  <section id="templates" role="tabpanel" aria-labelledby="tab-templates" class="toolPane">
     <div class="card">
       <h2>新建提取模板</h2>
-      <div class="hint">字段用逗号分隔，例如：研究问题, 方法, 样本量, 主要发现。模板可自定义、可切换生效。</div>
+      <div class="hint">按需要添加字段，用逗号分隔。提取时可以切换模板。</div>
       <div class="row"><input id="tpl-name" placeholder="模板名" aria-label="提取模板名称"></div>
       <div class="row"><input id="tpl-fields" placeholder="字段（逗号分隔）" aria-label="模板字段，逗号分隔"></div>
       <div class="row"><button class="primary" onclick="addTemplate()">创建</button></div>
@@ -226,7 +80,8 @@
   </section>
 
   <!-- 提取与核验 -->
-  <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel">
+  <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="toolPane">
+    <p class="hint">当前使用模拟提取，请逐条核对摘录和原文。</p>
     <div class="card">
       <h2>选择文献与模板并提取</h2>
       <div class="row">
@@ -237,7 +92,7 @@
     </div>
     <div class="card">
       <h2>批量提取</h2>
-      <div class="hint">选择多篇文献与一个模板后顺序提取；已提取过的文献会标注卡片数，避免重复。</div>
+      <div class="hint">选择文献与模板后按顺序提取。已处理的文献会显示卡片数。</div>
       <div class="row">
         <select id="bx-template" style="flex:1" aria-label="批量提取模板"></select>
         <label class="muted"><input type="checkbox" id="bx-only-empty" checked> 只选还没有卡片的文献</label>
@@ -288,9 +143,9 @@
   </section>
 
   <!-- 综述框架 -->
-  <section id="outline" role="tabpanel" aria-labelledby="tab-outline" class="panel">
+  <section id="outline" role="tabpanel" aria-labelledby="tab-outline" class="toolPane">
     <div class="card">
-      <h2>综述初步框架（章节树）</h2>
+      <h2>章节目录</h2>
       <div class="row">
         <input id="s-title" placeholder="新章节标题" style="flex:1" aria-label="新章节标题">
         <button class="primary" onclick="addSection()">添加章节</button>
@@ -312,9 +167,9 @@
   </section>
 
   <!-- Git 式协作与版本 -->
-  <section id="collaboration" role="tabpanel" aria-labelledby="tab-collaboration" class="panel">
-    <div class="hint">ChangeUnit 保存字段级差异与完整不可变快照。分支提交不会提前改动主干，审核通过并合并后才更新主干卡片。删除与回滚均产生新提交，不抹除历史。</div>
-    <div class="hint">本地单项目演示：作者与审核人是留痕文本，并非登录鉴权。合并主干时会检查「已核验」卡片的摘录确为论文原文子串。</div>
+  <section id="collaboration" role="tabpanel" aria-labelledby="tab-collaboration" class="toolPane">
+    <div class="hint">在分支上修改，审核通过并合入后才会更新主干。删除和回滚都会保留记录。</div>
+    <div class="hint">署名仅用于记录。合入前会检查已核验的摘录能否在原文中找到。</div>
 
     <div class="card">
       <h2>协作流程</h2>
@@ -445,6 +300,8 @@
     </div>
   </section>
 </main>
+</div>
+</div>
 
 <div id="toasts" role="status" aria-live="polite" aria-label="操作提示"></div>
 <div id="modal-root"></div>
@@ -626,8 +483,11 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => {
     x.classList.remove('active');
     x.setAttribute('aria-selected', 'false');
+    x.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.toolPane').forEach(p => p.classList.remove('active'));
+  b.setAttribute('aria-current', 'page');
+  $('#toolTitle').textContent = b.textContent;
   b.classList.add('active');
   b.setAttribute('aria-selected', 'true');
   $('#' + b.dataset.tab).classList.add('active');

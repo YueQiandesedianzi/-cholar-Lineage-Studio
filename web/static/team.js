@@ -54,6 +54,32 @@ async function exchangeTeam(action, data, requestId = uid()) {
     throw error;
   }
 }
+// Check only when this tab has a live connection. Never swap an editor,
+// comparison or approval form while somebody is working in it.
+let checkingTeam = false;
+async function checkTeamUpdates() {
+  if (!team || !credential || busy || checkingTeam || document.hidden || $('#modal').open) return;
+  const current = team;
+  checkingTeam = true;
+  try {
+    const state = await api('/api/team/sync', {
+      secret: credential,
+      project_id: current.project.project_id,
+      binding: current.binding,
+    });
+    if (current !== team || busy || state.sequence <= current.sequence) return;
+    $('#update').textContent = '查看新动态 · ' + (state.sequence - current.sequence);
+    $('#update').classList.add('tag');
+  } catch (error) {
+    if (current !== team || busy) return;
+    if (error.status === 403) credential = '';
+    $('#update').textContent = '检查未完成 · 重试';
+  } finally {
+    checkingTeam = false;
+  }
+}
+window.setInterval(checkTeamUpdates, 60000);
+
 async function syncNow() {
   await exchangeTeam();
   await load();
@@ -93,6 +119,7 @@ function syncPage() {
     section: '新建了章节',
     evidence: '共享了原句',
     submit: '提交了审稿单',
+    comment: '评论了审稿单',
     review: '通过了审稿单',
     merge: '合入了审稿单',
     tag: '固定了版本',
@@ -108,7 +135,7 @@ function syncPage() {
     <b>${esc(current.member)} · ${esc(current.login)}</b><div class="pad address">${esc(current.remote)}</div>
     <small>邀请同伴加入私有仓库后，只分享上面的地址。每人使用自己的账号和不同署名。</small>
     ${team ? button('credentials', credential ? '更换凭据' : '输入凭据', 'btn') + button('leaveTeam', '切回本机项目', 'link') : ''}</div>
-    <div class="box stack"><h3>草稿只在这台电脑上</h3><p>送审、审核、合入会立即发送。其他成员点「同步更新」后可见。</p><small>本机项目和团队稿分开保存。切换时会清除页面中的凭据。</small></div></aside></div>`;
+    <div class="box stack"><h3>草稿只在这台电脑上</h3><p>送审、评论、审核、合入会立即发送。连接后，当前页面每分钟检查一次新动态。点击更新取回内容。</p><small>本机项目和团队稿分开保存。切换时会清除页面中的凭据。</small></div></aside></div>`;
 }
 
 async function setupTeam(create) {
