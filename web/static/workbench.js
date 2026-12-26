@@ -157,7 +157,10 @@ function drafts() {
     /* private browsing may disable localStorage */
   }
   for (const [k, v] of memory) if (k.startsWith(prefix())) items.set(k, v);
-  return [...items.values()].sort((a, b) => b.time - a.time);
+  // A period can be part of a byline. Prefix matches alone do not establish ownership.
+  return [...items.values()]
+    .filter((value) => value.author === person && value.project_id === project.project_id)
+    .sort((a, b) => b.time - a.time);
 }
 function stash(changed = true) {
   if (changed) {
@@ -182,7 +185,7 @@ function stash(changed = true) {
 }
 function savedStatus() {
   if (memory.has(draft.key)) return '仅暂存在当前页面，请下载草稿后再关闭';
-  if (draft.outbox) return '送审结果待确认，可重试同一请求';
+  if (draft.outbox) return '送审回执待核对，可重试同一请求';
   return draft.time ? '草稿已存此浏览器' : '输入后自动保存到此浏览器';
 }
 window.addEventListener('beforeunload', (event) => {
@@ -301,7 +304,7 @@ function nextAction() {
     return [
       title(),
       '首次使用',
-      '你要参与哪一篇综述？',
+      '先为这篇综述设置署名',
       '填写署名，进入当前项目。新建独立综述可使用空白库，也可以先试用合成示例。',
       'settings',
       '设置署名并进入',
@@ -572,13 +575,21 @@ async function submit() {
     if (retry) retry.textContent = '重试送审';
     throw error;
   });
-  if (draft === copy && draft.request_id === token) {
-    forget(copy);
-    draft = null;
-  }
   page = 'review';
   mr = { id: response.mr_id };
-  await load();
+  try {
+    await load();
+  } catch {
+    // The receipt is durable, but keep the retry key and text until the handoff opens.
+    page = 'write';
+    mr = null;
+    render();
+    throw Error(`已收到审稿单 #${response.mr_id}，读取失败。草稿已保留，可重试或刷新审核列表。`);
+  }
+  if (draft === copy && draft.request_id === token) {
+    forget(copy);
+    chooseChapter(sid, blockKey);
+  }
   navigate('review');
   toast('已送审 · #' + response.mr_id);
 }

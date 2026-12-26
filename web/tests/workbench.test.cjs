@@ -137,6 +137,13 @@ test('draft to reviewed article, including lost response, reload and return', as
   await b.click('submit', true);
   assert.match(b.find('#notice').textContent, /lost response/);
   assert.match(b.find('#body').value, /证据 #1/);
+  b.w.fetch = (url, opts) => {
+    if (url === '/api/workspace') throw Error('read unavailable');
+    return original(url, opts);
+  };
+  await b.click('submit', true);
+  assert.match(b.find('#notice').textContent, /已收到审稿单/);
+  assert.match(b.find('#body').value, /证据 #1/);
   b.w.fetch = original;
   await b.click('submit');
   assert.equal((await (await fetch(origin + '/api/merge-requests')).json()).length, 1);
@@ -161,4 +168,27 @@ test('draft to reviewed article, including lost response, reload and return', as
   const article = await (await fetch(origin + '/api/export/manuscript/' + state.head + '.md')).text();
   assert.match(article, /本组在室温/);
   assert.match(article, /本项比较在室温/);
+});
+
+test('a byline prefix and a stale second tab cannot overwrite a personal draft', async (t) => {
+  const { open } = await start(t);
+  const a = await open();
+  await a.form('settings', { person: '组员.A', title: '独立草稿' });
+  await a.click('go:write');
+  a.type('#body', '第一稿');
+  const b = await open({ ...a.w.localStorage });
+  await b.click('go:write');
+  a.type('#body', '甲页的更新');
+  // Model the storage change delivered by a different tab after b opened the draft.
+  Object.assign(b.w.localStorage, a.w.localStorage);
+  b.type('#body', '乙页的更新');
+  const drafts = Object.entries(b.w.localStorage).filter(([key]) => key.startsWith('reviewgit.draft.'));
+  assert.deepEqual(
+    drafts.map(([, data]) => JSON.parse(data).text).sort(),
+    ['甲页的更新', '乙页的更新'].sort(),
+  );
+  await b.form('settings', { person: '组员' });
+  assert.equal(b.find('#body').value, '');
+  await b.click('go:task');
+  assert.equal(b.find('[data-act^="draft:"]'), null);
 });
