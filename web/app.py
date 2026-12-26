@@ -18,6 +18,8 @@ from collaboration import (COLLABORATION_SCHEMA, record_audit, register_collabor
                            evidence_revision, migrate_mounts, projection_report, version_live_edits)
 from writing import WRITING_SCHEMA, register_writing
 from team_api import TEAM_SCHEMA, register_team
+from reading import READING_SCHEMA, register_reading
+from outline import OUTLINE_SCHEMA, add_plan, local_sections
 from evidence_demo import build_blueprint
 from exporter import build_csv, build_markdown, find_substring_violations
 from importer import clean_entry, dedupe_key, fetch_crossref, parse_bibtex, parse_doi_lines, parse_ris
@@ -77,7 +79,7 @@ CREATE TABLE IF NOT EXISTS card_sections (
   section_id INTEGER NOT NULL,
   PRIMARY KEY (card_id, section_id)
 );
-""" + COLLABORATION_SCHEMA + WRITING_SCHEMA + TEAM_SCHEMA
+""" + COLLABORATION_SCHEMA + WRITING_SCHEMA + TEAM_SCHEMA + READING_SCHEMA + OUTLINE_SCHEMA
 
 DEFAULT_TEMPLATE = {
     "name": "通用提取模板",
@@ -207,7 +209,10 @@ def ready():
 # ---------- 文献 ----------
 @app.route("/api/papers", methods=["GET"])
 def list_papers():
-    rows = get_db().execute("SELECT * FROM papers ORDER BY id DESC").fetchall()
+    rows = get_db().execute(
+        "SELECT p.*,z.item_key,z.attachment,z.kind,z.captured FROM papers p "
+        "LEFT JOIN zotero_sources z ON z.paper_id=p.id ORDER BY p.id DESC"
+    ).fetchall()
     return jsonify([dict(r) for r in rows])
 
 
@@ -371,8 +376,7 @@ def verify_card(cid):
 # ---------- 综述框架 ----------
 @app.route("/api/sections", methods=["GET"])
 def list_sections():
-    rows = get_db().execute("SELECT * FROM sections ORDER BY ord, id").fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify(local_sections(get_db()))
 
 
 @app.route("/api/sections", methods=["POST"])
@@ -386,9 +390,13 @@ def create_section():
     if d.get("parent_id") is not None and not db.execute(
             "SELECT 1 FROM sections WHERE id = ?", (d["parent_id"],)).fetchone():
         return jsonify(error="父章节不存在"), 400
-    n = db.execute("SELECT COUNT(*) c FROM sections").fetchone()["c"]
+    if db.execute("SELECT 1 FROM section_plans WHERE section_id=?", (d.get("parent_id"),)).fetchone():
+        return jsonify(error="段落下不能继续创建标题"), 400
+    n = db.execute("SELECT COALESCE(MAX(ord),-1)+1 AS c FROM sections").fetchone()["c"]
     cur = db.execute("INSERT INTO sections (title, parent_id, ord) VALUES (?, ?, ?)",
                      (title, d.get("parent_id"), n))
+    add_plan(db, cur.lastrowid, d)
+    local_sections(db)
     return jsonify({"id": cur.lastrowid}), 201
 
 
@@ -403,6 +411,9 @@ def rename_section(sid):
     current = db.execute("SELECT title FROM sections WHERE id = ?", (sid,)).fetchone()
     if current is None or current["title"] != d.get("old_title", current["title"]):
         return jsonify(error="章节已变化，请重新核对"), 409
+    if d.get("plan") is not None:
+        d["parent_id"] = db.execute("SELECT parent_id FROM sections WHERE id=?", (sid,)).fetchone()[0]
+        add_plan(db, sid, d)
     db.execute("UPDATE sections SET title = ? WHERE id = ?", (title, sid))
     return jsonify({"ok": True})
 
@@ -422,6 +433,7 @@ def delete_section(sid):
             db.execute("SELECT 1 FROM sections WHERE parent_id = ?", (sid,)).fetchone()):
         return jsonify(error="该章还有正文或子章节，请先迁移"), 409
     db.execute("DELETE FROM card_sections WHERE section_id = ?", (sid,))
+    db.execute("DELETE FROM section_plans WHERE section_id = ?", (sid,))
     db.execute("DELETE FROM sections WHERE id = ?", (sid,))
     return jsonify({"ok": True})
 
@@ -746,6 +758,7 @@ def export_cards_json():
 register_collaboration(app, get_db)
 register_writing(app, get_db)
 register_team(app, get_db)
+register_reading(app, get_db)
 
 
 if __name__ == "__main__":

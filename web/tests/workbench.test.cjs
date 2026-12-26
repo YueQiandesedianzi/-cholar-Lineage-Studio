@@ -47,6 +47,7 @@ async function start(t) {
   const script =
     (await (await fetch(origin + '/static/team.js')).text()) +
     '\n' +
+    (await (await fetch(origin + '/static/study.js')).text()) + '\n' +
     (await (await fetch(origin + '/static/studio.js')).text()) +
     '\n' +
     (await (await fetch(origin + '/static/workbench.js')).text());
@@ -117,6 +118,7 @@ test('draft to reviewed article, including lost response, reload and return', as
   assert.equal(a.doc.querySelectorAll('#nav button[aria-current]').length, 1);
   await a.form('settings', { person: '作者甲', title: '研究综述' });
   await a.click('go:book');
+  await a.click('studyLegacy');
   await a.form('import', { title: '<b>研究 A</b>', abstract: '本项比较在室温下完成，读数是 8.4 MPa。' });
   await a.click('extract');
   assert.equal(a.find('#source h4').textContent, '<b>研究 A</b>');

@@ -5,6 +5,7 @@ import re
 import uuid
 
 from flask import Response, jsonify
+from outline import local_sections, document_heads
 
 # The local writing and advanced routes share one transaction + snapshot implementation.
 from collaboration import (
@@ -169,7 +170,7 @@ def _workspace(db):
             if key.startswith("block:")
         ]
         blocks.sort(key=lambda b: (b["content"].get("ord", 0), int(b["key"].split(":")[1])))
-        sections = [dict(r) for r in db.execute("SELECT * FROM sections ORDER BY ord, id")]
+        sections = local_sections(db)
         reviews = [
             dict(r)
             for r in db.execute(
@@ -351,14 +352,20 @@ def _manuscript(db, commit_id):
         raise ApiError(409, "这个版本还没有正文")
     lines = ["# 综述正文 · 主干 #%d" % commit_id, ""]
     cited = set()
-    for sid in sorted(sections, key=lambda k: (sections[k][2], k)):
+    nodes = [
+        dict(snapshot["structure:%d" % sid]["content"], id=sid)
+        for sid in sorted(sections, key=lambda k: (sections[k][2], k))
+    ]
+    for sid, heading in document_heads(
+        nodes, {s for s, _, text in blocks.values() if text.strip()}
+    ):
         rows = sorted(
             (order, bid, text)
             for bid, (section, order, text) in blocks.items()
             if section == sid and text.strip()
         )
-        if rows:
-            lines.extend(["## " + sections[sid][0], ""])
+        if heading:
+            lines.extend([heading, ""])
         for _, bid, text in rows:
             lines.extend([text, ""])
             cited.update(snapshot["block:%d" % bid]["content"].get("proofs", {}))

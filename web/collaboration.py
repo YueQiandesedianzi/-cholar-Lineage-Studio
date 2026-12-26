@@ -348,6 +348,8 @@ def _validate_new_content(unit_type, unit_key, content):
         elif content is not None and not isinstance(content, str):
             raise ApiError(400, "%s 必须是字符串或 null" % attr)
     elif unit_type == "structure":
+        if isinstance(content, dict) and "plan" in content:
+            _validate_plan(content)
         if not isinstance(content, dict):
             raise ApiError(400, "structure 内容必须是对象")
         if "title" in content and not isinstance(content["title"], str):
@@ -455,11 +457,14 @@ def _live_root_snapshot(db):
         for name, value in values.items():
             key = "card_field:%s:%s" % (card["id"], name)
             snapshot[key] = _unit("card_field", value)
+    plans = {r[0]: _loads(r[1], {}) for r in db.execute("SELECT * FROM section_plans")}
     for section in db.execute("SELECT * FROM sections ORDER BY id").fetchall():
         content = {
             "title": section["title"], "parent_id": section["parent_id"],
             "ord": section["ord"],
         }
+        if section["id"] in plans:
+            content["plan"] = plans[section["id"]]
         snapshot["structure:%s" % section["id"]] = _unit("structure", content)
     for block in db.execute("SELECT * FROM blocks ORDER BY id").fetchall():
         content = {
@@ -867,6 +872,26 @@ def evidence_revision(values, fields):
     return _hash([attrs, fields])
 
 
+def _validate_plan(content):
+    plan = content["plan"]
+    if (not isinstance(plan, dict) or not content.get("parent_id")
+            or plan.get("role") not in ("lead", "argument", "closing")
+            or not all(isinstance(plan.get(k), str) for k in
+                       ("author", "at", "point", "assessment", "bridge"))
+            or not isinstance(plan.get("cases"), list) or len(plan["cases"]) > 30):
+        raise ApiError(400, "段落计划格式无效")
+    for ref in plan["cases"]:
+        if (not isinstance(ref, dict) or type(ref.get("source")) is not int or ref["source"] < 1
+                or not all(isinstance(ref.get(k), str) for k in ("figure", "caption"))):
+            raise ApiError(400, "文献案例格式无效")
+
+
+def editorial(section):
+    """Only an author’s own opening or closing without cases may stand alone."""
+    plan = (section or {}).get("plan") or {}
+    return plan.get("role") in ("lead", "closing") and plan.get("cases") == []
+
+
 def check_proofs(snapshot, keys):
     """Check submitted blocks against actual evidence at review, merge and export."""
     blocks = [snapshot[key]["content"] for key in keys
@@ -881,7 +906,8 @@ def check_proofs(snapshot, keys):
         text = block.get("text", "")
         matches = re.findall(r"\[证据 #([1-9][0-9]{0,17})\]", text)
         ids = set(matches)
-        if (not ids or not isinstance(proofs, dict) or ids != set(proofs) or
+        own_words = editorial(snapshot.get("structure:%s" % sid, {}).get("content"))
+        if ((not ids and not own_words) or not isinstance(proofs, dict) or ids != set(proofs) or
                 text.count("[证据 #") != len(matches) or
                 not re.sub(r"\[证据 #[0-9]+\]", "", text).strip()):
             raise ApiError(400, "请在正文中插入已核验的证据标记，并检查编号")
@@ -912,6 +938,19 @@ def _desired_structures(snapshot):
         if isinstance(order, bool) or not isinstance(order, int):
             raise ApiError(409, "章节 %s 的 ord 无效" % section_id)
         result[section_id] = (title, parent_id, order)
+    for sid in result:
+        seen = set()
+        parent = sid
+        while parent is not None:
+            if parent in seen or parent not in result or len(seen) >= 12:
+                raise ApiError(409, "章节层级、顺序或父节点无效")
+            seen.add(parent)
+            content = snapshot["structure:%d" % parent]["content"]
+            if "plan" in content:
+                _validate_plan(content)
+                if parent != sid:
+                    raise ApiError(409, "段落不能包含子标题")
+            parent = result[parent][1]
     return result
 
 
@@ -962,7 +1001,12 @@ def _same_projection(material, before):
     # Sparse commits can omit defaults. Compare what would actually be written.
     return material == before or all(
         project(material) == project(before)
-        for project in (_desired_structures, _desired_blocks, _desired_cards, _link_set))
+        for project in (_desired_structures, _desired_blocks, _desired_cards, _link_set, _plan_set))
+
+
+def _plan_set(snapshot):
+    return {int(k[10:]): v["content"]["plan"] for k, v in snapshot.items()
+            if k.startswith("structure:") and v["content"].get("plan") is not None}
 
 
 def _link_set(snapshot):
@@ -1112,6 +1156,13 @@ def _apply_main_projection(db, snapshot):
                 "INSERT INTO sections(id, title, parent_id, ord) VALUES (?,?,?,?)",
                 (section_id, title, parent_id, order),
             )
+
+    plans = _plan_set(snapshot)
+    for row in db.execute("SELECT section_id FROM section_plans").fetchall():
+        if row[0] not in plans:
+            db.execute("DELETE FROM section_plans WHERE section_id=?", (row[0],))
+    for sid, plan in plans.items():
+        db.execute("INSERT OR REPLACE INTO section_plans VALUES(?,?)", (sid, _canon(plan)))
 
     existing_cards = {r["id"] for r in db.execute("SELECT id FROM cards").fetchall()}
     for card_id in sorted(existing_cards - set(cards)):

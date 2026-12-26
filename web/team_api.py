@@ -23,7 +23,8 @@ FIELDS = {
     "review": "mr_id verdict reason checks signature",
     "comment": "mr_id signature reason",
     "merge": "mr_id signature",
-    "section": "title",
+    "section": "title parent_id plan",
+    "plan": "id title plan previous old_title",
     "evidence": "title doi field claim excerpt section_ids",
     "tag": "name commit_id",
 }

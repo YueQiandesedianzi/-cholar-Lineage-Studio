@@ -2,6 +2,8 @@
 
 import re
 
+from outline import document_heads, local_sections, ordered, paragraph
+
 from collaboration import (
     ApiError,
     _hash,
@@ -10,6 +12,7 @@ from collaboration import (
     _write,
     _check_live_projection,
     check_proofs,
+    editorial,
 )
 
 
@@ -41,7 +44,8 @@ def share_preview(db):
         check_proofs(snapshot, snapshot)
         title = db.execute("SELECT title FROM workspace_info WHERE id=1").fetchone()[0]
         sections = [
-            dict(row) for row in db.execute("SELECT id,title FROM sections ORDER BY ord,id")
+            {k: row[k] for k in ("id", "title", "parent_id", "plan") if row.get(k) is not None}
+            for row in local_sections(db)
         ]
         cards = []
         for row in db.execute(
@@ -63,7 +67,13 @@ def share_preview(db):
                 content = unit["content"]
                 if content.get("text", "").strip():
                     require(
-                        content.get("proofs"),
+                        content.get("proofs")
+                        or (
+                            content.get("proofs") == {}
+                            and editorial(
+                                snapshot["structure:%d" % content["section_id"]]["content"]
+                            )
+                        ),
                         "本机已有未核对出处的正文，请先补齐或从空白团队开始。",
                     )
                     blocks.append(
@@ -97,10 +107,12 @@ def evidence(data, sections):
     return card
 
 
-def cited(text, sid, cards):
+def cited(text, sid, cards, own_words=False):
     ids = re.findall(r"\[证据 #([1-9]\d{0,15})\]", text)
     require(
-        ids and len(ids) == text.count("[证据 #") and re.sub(r"\[证据 #\d+\]", "", text).strip(),
+        (ids or own_words)
+        and len(ids) == text.count("[证据 #")
+        and re.sub(r"\[证据 #\d+\]", "", text).strip(),
         "送审需要正文和有效的证据编号",
         400,
     )
@@ -112,10 +124,16 @@ def cited(text, sid, cards):
     return result
 
 
-def block(data, cards, order=0):
+def block(data, cards, sections, order=0):
     sid = number(data, "section_id")
+    require(sid in sections, "段落归属不一致")
     text = string(data, "text", 100000)
-    content = {"section_id": sid, "text": text, "ord": order, "proofs": cited(text, sid, cards)}
+    content = {
+        "section_id": sid,
+        "text": text,
+        "ord": order,
+        "proofs": cited(text, sid, cards, editorial(sections[sid])),
+    }
     return {"hash": _hash(content), "content": content}
 
 
@@ -149,14 +167,40 @@ class Team:
             sid = number(data)
             require(sid not in self.sections, "目录编号重复")
             self.sections[sid] = {"id": sid, "title": string(data, "title")}
+            if data.get("parent_id") is not None:
+                self.sections[sid]["parent_id"] = number(data, "parent_id")
+        ordered(list(self.sections.values()))
         for data in root["cards"]:
             card = evidence(data, self.sections)
             require(card["id"] not in self.cards, "共享证据编号重复")
             self.cards[card["id"]] = card
+        for data in root["sections"]:
+            if "plan" in data:
+                plan = data["plan"]
+                self._plan(data["id"], plan, string(plan, "author", 180), plan.get("at"))
         for data in root["blocks"]:
             key = "block:%d" % number(data)
             require(key not in self.blocks and type(data["ord"]) is int, "正文块无效")
-            self.blocks[key] = dict(block(data, self.cards, data["ord"]), key=key)
+            self.blocks[key] = dict(block(data, self.cards, self.sections, data["ord"]), key=key)
+
+    def _plan(self, sid, content, author, at):
+        require(self.sections[sid].get("parent_id"), "段落需要上级标题")
+        plan = paragraph(content, author, at, self.cards)
+        if not editorial({"plan": plan}):
+            require(
+                not any(
+                    b["content"]["section_id"] == sid and not b["content"]["proofs"]
+                    for b in self.blocks.values()
+                ),
+                "请先补齐正文引用，再改变段落用途",
+            )
+        self.sections[sid]["plan"] = plan
+        # Additional destinations, like local mounts, do not alter the quoted text
+        # or invalidate previously reviewed citations in other sections.
+        for case in plan["cases"]:
+            links = self.cards[case["source"]]["section_ids"]
+            if sid not in links:
+                links.append(sid)
 
     def _submit(self, event, seq):
         d = event["data"]
@@ -212,7 +256,7 @@ class Team:
                 "另一份同段修改已合入，请先对照团队稿并确认处理冲突",
             )
         require(not current or current["content"]["section_id"] == sid, "段落归属不一致")
-        proposal = block(d, self.cards, current.get("content", {}).get("ord", 0))
+        proposal = block(d, self.cards, self.sections, current.get("content", {}).get("ord", 0))
         require(proposal["content"]["proofs"] == d.get("proofs"), "请重新核对引用版本")
         require(
             proposal["hash"] != base_hash
@@ -264,6 +308,11 @@ class Team:
         require(mr["base_hash"] == current.get("hash"), "同段冲突，作者需先合并两份文字再送审")
         if event["action"] == "merge":
             require(mr["status"] == "approved", "当前稿件尚未通过他人审核")
+            proposed = mr["proposal"]["content"]
+            require(
+                proposed["proofs"] or editorial(self.sections[proposed["section_id"]]),
+                "段落用途已变化，请核对引用后重新送审",
+            )
             self.head += 1
             self.blocks[mr["block_key"]] = dict(mr["proposal"], key=mr["block_key"])
             mr.update(status="merged", merged_commit_id=self.head)
@@ -330,7 +379,32 @@ class Team:
             self._record(event, mr, previous, mr["proposal"], mr["source"])
         elif action == "section":
             sid = max(self.sections, default=0) + 1
+            parent = d.get("parent_id")
+            if parent is not None:
+                parent = number(d, "parent_id")
+                require(
+                    parent in self.sections and "plan" not in self.sections[parent],
+                    "请重新选择上级标题",
+                )
             self.sections[sid] = {"id": sid, "title": string(d, "title")}
+            if parent is not None:
+                self.sections[sid]["parent_id"] = parent
+            if d.get("plan") is not None:
+                self._plan(sid, d["plan"], author, event.get("at"))
+            ordered(list(self.sections.values()))
+            result = {"id": sid}
+        elif action == "plan":
+            sid = number(d, "id")
+            node = self.sections.get(sid)
+            require(
+                node
+                and node.get("plan")
+                and node["plan"] == d.get("previous")
+                and node["title"] == d.get("old_title"),
+                "段落计划已更新，请重新打开",
+            )
+            self._plan(sid, d["plan"], author, event.get("at"))
+            node["title"] = string(d, "title")
             result = {"id": sid}
         elif action == "evidence":
             cid = max(self.cards, default=0) + 1
@@ -384,7 +458,7 @@ class Team:
         )
 
     def workspace(self):
-        ordered = sorted(
+        blocks = sorted(
             self.blocks.values(), key=lambda b: (b["content"]["ord"], int(b["key"][6:]))
         )
         reviews = [self.review(m) for m in reversed(list(self.reviews.values()))]
@@ -392,8 +466,8 @@ class Team:
             "project_id": self.id,
             "title": self.title,
             "head": self.head,
-            "sections": list(self.sections.values()),
-            "blocks": ordered,
+            "sections": ordered(list(self.sections.values())),
+            "blocks": blocks,
             "reviews": reviews,
             "timeline": self.timeline,
         }
@@ -419,16 +493,18 @@ class Team:
     def article(self):
         lines = [f"# {self.title} · 团队稿 v{self.head}", ""]
         used = set()
-        ordered = self.workspace()["blocks"]
-        for section in self.sections.values():
-            rows = [b["content"] for b in ordered if b["content"]["section_id"] == section["id"]]
-            if rows:
-                lines.extend(["## " + section["title"], ""])
+        version_blocks = self.workspace()["blocks"]
+        present = {b["content"]["section_id"] for b in version_blocks}
+        for sid, heading in document_heads(list(self.sections.values()), present):
+            rows = [b["content"] for b in version_blocks if b["content"]["section_id"] == sid]
+            if heading:
+                lines.extend([heading, ""])
             for content in rows:
                 lines.extend([content["text"], ""])
                 used.update(content["proofs"])
-        require(used, "此版本没有可导出的正文")
-        lines.extend(["## 引用原文", ""])
+        require(present, "此版本没有可导出的正文")
+        if used:
+            lines.extend(["## 引用原文", ""])
         for cid in sorted(used, key=int):
             c = self.cards[int(cid)]
             lines.append(f"- [证据 #{cid}] {c['title']}　{c['doi']}　{c['excerpt']}")
