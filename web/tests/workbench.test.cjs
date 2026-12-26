@@ -44,7 +44,10 @@ async function start(t) {
   ]);
   const origin = 'http://127.0.0.1:' + port;
   const html = await (await fetch(origin)).text();
-  const script = await (await fetch(origin + '/static/workbench.js')).text();
+  const script =
+    (await (await fetch(origin + '/static/team.js')).text()) +
+    '\n' +
+    (await (await fetch(origin + '/static/workbench.js')).text());
   async function open(storage = {}) {
     const log = new VirtualConsole();
     const failures = [];

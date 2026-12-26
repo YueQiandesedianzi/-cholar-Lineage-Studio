@@ -37,7 +37,8 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                            cwd=ROOT, check=True, capture_output=True)
             root = Path(temp) / "reviewgit-plugin/reviewgit"
             for file in ("web/writing.py", "web/templates/workbench.html", "web/static/workbench.js",
-                         "web/static/workbench.css", "docs/workbench-reference.md"):
+                         "web/static/workbench.css", "web/static/team.js", "web/team_api.py",
+                         "web/team_git.py", "web/team_model.py", "docs/workbench-reference.md"):
                 self.assertEqual((root / file).read_bytes(), (ROOT / file).read_bytes())
 
     def test_seed_refuses_existing_database(self):

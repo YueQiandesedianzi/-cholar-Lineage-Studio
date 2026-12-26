@@ -952,3 +952,96 @@ dialog::backdrop {
     break-inside: avoid;
   }
 }
+
+/* Team connections and portable evidence */
+[hidden] {
+  display: none !important;
+}
+.accountGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.accountGrid > * {
+  min-width: 0;
+}
+.address,
+.intro h1,
+dialog,
+.meta,
+.pad,
+.taskline > div,
+.tag {
+  overflow-wrap: anywhere;
+}
+.evidenceRow {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  margin-top: 9px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  line-height: 1.6;
+}
+.evidenceRow.selected,
+.evidenceRow:hover {
+  background: var(--low);
+  border-color: var(--g);
+}
+dialog {
+  width: min(510px, 94vw);
+  max-height: 94dvh;
+}
+dialog .stack {
+  gap: 13px;
+}
+dialog .choice input {
+  flex-shrink: 0;
+}
+dialog .mt8 {
+  margin-top: 4px;
+}
+dialog h2 {
+  font-size: 23px;
+}
+dialog input {
+  min-width: 0;
+}
+@media (max-width: 710px) {
+  .side {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .side button {
+    justify-content: center;
+    padding: 7px 2px;
+  }
+  .topin .row:has([hidden]) {
+    width: auto;
+  }
+  .topin .row:has([hidden]) .btn {
+    max-width: 44vw;
+    overflow-wrap: anywhere;
+  }
+  dialog {
+    padding: 18px;
+  }
+  .accountGrid {
+    gap: 10px;
+  }
+}
+/* Keep the source ahead of the approval controls when the columns collapse. */
+@media (max-width: 710px) {
+  .reviewGrid > section {
+    display: contents;
+  }
+  .reviewGrid .proposal {
+    order: -2;
+  }
+  .reviewGrid > aside {
+    order: -1;
+  }
+}
