@@ -15,14 +15,13 @@ PACKAGE_FILES = (
     ".gitignore", ".github/workflows/pylint.yml", ".github/workflows/tests.yml", ".pylintrc",
     "LICENSE", "README.md", "SKILL.md",
     "assets/division-of-labor-log-template.md", "assets/evidence-card-template.md",
-    "assets/review-outline-template.md", "assets/reviewgit-structure.png",
+    "assets/review-outline-template.md",
     "docs/zotero-imrad.md", "docs/assets/imrad-library.png", "docs/assets/imrad-reader.png",
     "docs/assets/imrad-figure.png", "docs/assets/imrad-outline.png", "docs/assets/imrad-versions.png",
-    "docs/team-sync.md", "docs/assets/team-sync.png", "docs/assets/team-review.png",
-    "docs/assets/team-version.png", "docs/product.md", "docs/assets/workspace-home.png", "docs/assets/workspace-write.png",
+    "docs/team-sync.md", "docs/assets/team-sync.png",
+    "docs/product.md", "docs/assets/workspace-home.png", "docs/assets/workspace-write.png",
     "docs/assets/workspace-review.png", "docs/assets/workspace-history.png", "docs/assets/workspace-ranking.png",
     "docs/data-safety.md", "docs/workbench-reference.md", "docs/assets/evidence-overview.webp", "docs/assets/evidence-pdf.webp",
-    "docs/assets/reviewgit-architecture-roles.svg",
     "dsh-plugin/analysis.js", "dsh-plugin/client.js", "dsh-plugin/cordis.patch.yml", "dsh-plugin/index.js", "dsh-plugin/package.json",
     "references/README.md", "references/comparison.md", "references/index.html",
     "references/catalog.json", "references/workflow/decap-cms/README.md",
@@ -80,7 +79,14 @@ def package(output_dir):
         entry = "reviewgit-plugin/reviewgit/" + relative.as_posix()
         entries.append((destination, entry))
     outer_readme = unpacked / "README.md"
-    shutil.copy2(str(ROOT / "README.md"), str(outer_readme))
+    # Keep links in the full guide relative to the project root inside the ZIP.
+    outer_readme.write_text(
+        "# 溯文 ReviewGit\n\n"
+        "请先进入 [reviewgit](reviewgit/) 目录，在能看到 `scripts` 和 `web` 的位置打开终端。\n\n"
+        "首次使用请看[快速开始](reviewgit/README.md#快速开始)。"
+        "升级已有项目请先[备份数据](reviewgit/docs/data-safety.md)。\n",
+        encoding="utf-8",
+    )
     entries.append((outer_readme, "reviewgit-plugin/README.md"))
     with zipfile.ZipFile(str(archive), "w", zipfile.ZIP_DEFLATED) as bundle:
         for path, entry in entries:

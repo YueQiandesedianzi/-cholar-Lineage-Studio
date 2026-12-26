@@ -5,6 +5,7 @@ import json
 import os
 import hashlib
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -12,6 +13,8 @@ import tempfile
 import time
 import unittest
 import urllib.request
+from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,10 +39,36 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
             subprocess.run([sys.executable, "scripts/package.py", "--output-dir", temp],
                            cwd=ROOT, check=True, capture_output=True)
             root = Path(temp) / "reviewgit-plugin/reviewgit"
-            for file in ("web/writing.py", "web/templates/workbench.html", "web/static/workbench.js",
-                         "web/static/workbench.css", "web/static/team.js", "web/team_api.py",
+            for file in ("README.md", "scripts/launch.py", "web/writing.py", "web/reading.py",
+                         "web/templates/workbench.html", "web/static/workbench.js",
+                         "web/static/workbench.css", "web/static/study.js", "web/static/study.css",
+                         "web/static/team.js", "web/team_api.py", "dsh-plugin/analysis.js",
                          "web/team_git.py", "web/team_model.py", "docs/workbench-reference.md"):
                 self.assertEqual((root / file).read_bytes(), (ROOT / file).read_bytes())
+
+            with ZipFile(Path(temp) / "reviewgit-plugin.zip") as archive:
+                archive.extractall(Path(temp) / "unpacked")
+            self.check_packaged_docs(Path(temp) / "unpacked/reviewgit-plugin")
+
+    def check_packaged_docs(self, package):
+        landing = (package / "README.md").read_text(encoding="utf-8")
+        self.assertIn("](reviewgit/README.md", landing)
+        package = package.resolve()
+        linked = set()
+        for doc in package.rglob("*.md"):
+            # Only local inline Markdown links and images belong to the archive.
+            for target in re.findall(r"\]\(([^\s)]+)\)", doc.read_text(encoding="utf-8")):
+                url = urlsplit(target)
+                if url.scheme or url.netloc or not url.path:
+                    continue
+                path = (doc.parent / url.path).resolve()
+                self.assertTrue(path.is_relative_to(package) and path.exists(),
+                                f"{doc.relative_to(package)} -> {target}")
+                linked.add(path)
+        for folder in ("assets", "docs/assets"):
+            for path in (package / "reviewgit" / folder).rglob("*"):
+                if path.suffix.lower() in {".svg", ".png", ".webp", ".jpg", ".jpeg"}:
+                    self.assertIn(path.resolve(), linked, f"未引用的文档图片 {path.name}")
 
     def test_seed_refuses_existing_database(self):
         with tempfile.TemporaryDirectory() as folder:
