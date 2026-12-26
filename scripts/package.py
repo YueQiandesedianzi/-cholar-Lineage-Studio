@@ -16,6 +16,8 @@ PACKAGE_FILES = (
     "LICENSE", "README.md", "SKILL.md",
     "assets/division-of-labor-log-template.md", "assets/evidence-card-template.md",
     "assets/review-outline-template.md", "assets/reviewgit-structure.png",
+    "docs/zotero-imrad.md", "docs/assets/imrad-library.png", "docs/assets/imrad-reader.png",
+    "docs/assets/imrad-figure.png", "docs/assets/imrad-outline.png", "docs/assets/imrad-versions.png",
     "docs/team-sync.md", "docs/assets/team-sync.png", "docs/assets/team-review.png",
     "docs/assets/team-version.png", "docs/product.md", "docs/assets/workspace-home.png", "docs/assets/workspace-write.png",
     "docs/assets/workspace-review.png", "docs/assets/workspace-history.png", "docs/assets/workspace-ranking.png",
