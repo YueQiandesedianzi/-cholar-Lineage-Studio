@@ -303,3 +303,65 @@ class TeamTest(unittest.TestCase):
         self.assertEqual(len(project["project"]["sections"]), 5)
         self.assertEqual(project["papers"], [])
         self.assertNotIn("私密资料", str(project))
+
+    def test_rebase_concurrent_publication_and_lost_reply(self):
+        self.pair()
+        a, b = self.a, self.b
+        # Keep an unrelated default branch intact while a different chapter wins the first race.
+        base = self.lab.repo.refs[REF]
+        self.lab.repo.refs[b"refs/heads/main"] = base
+        original = Branch.publish
+        pending = [self.draft(b, 2, "方法")]
+
+        def interleave(remote, journal):
+            if pending:
+                self.success(send(b, "submit", **pending.pop()))
+            original(remote, journal)
+
+        with patch.object(Branch, "publish", interleave):
+            update = self.success(send(a, "submit", **self.draft(a, 1, "引言")))
+        self.assertEqual(len(update["project"]["reviews"]), 2)
+        self.assertEqual(self.lab.repo.refs[b"refs/heads/main"], base)
+
+        def drop_reply(remote, journal):
+            original(remote, journal)
+            raise ConnectionError("simulated failure after push " + KEY)
+
+        rid = secrets.token_hex(16)
+        with patch.object(Branch, "publish", drop_reply):
+            failed = send(a, "section", rid, title="补充材料")
+            self.assertEqual(failed.status_code, 503)
+            self.assertNotIn(KEY.encode(), failed.data)
+        self.assertEqual(len(cached(a)["project"]["sections"]), 2)
+        reply = self.success(send(a, "section", rid, title="补充材料"))
+        self.assertTrue(reply["result"]["replay"])
+        self.assertEqual(len(reply["project"]["sections"]), 3)
+        self.assertEqual(reply["project"], self.success(send(b))["project"])
+
+    def test_name_collision_and_foreign_cache(self):
+        a, b = self.a, self.b
+        created = self.success(a.post("/api/team/link", json=fields("lin")))
+        duplicate = dict(fields("zhou"), member="林晓")
+        self.assertEqual(b.post("/api/team/link", json=duplicate).status_code, 409)
+        self.assertFalse(cached(b)["linked"])
+        self.success(b.post("/api/team/link", json=fields("zhou")))
+        wrong = {
+            "binding": created["binding"],
+            "project_id": created["project"]["project_id"],
+            "secret": KEY,
+        }
+        self.assertEqual(b.post("/api/team/sync", json=wrong).status_code, 409)
+        self.assertEqual(self.success(send(a))["sequence"], 2)
+
+    def test_corrupt_journal_and_missing_branch_keep_cache(self):
+        self.pair()
+        before = cached(self.a)
+        remote = Branch(self.lab.client("https://codeup.aliyun.com", "lin", KEY), PATH)
+        journal = remote.read()
+        journal["events"].append({"action": "unknown"})
+        remote.publish(journal)
+        self.assertIn(send(self.a).status_code, (400, 409))
+        self.assertEqual(before, cached(self.a))
+        del self.lab.repo.refs[REF]
+        self.assertEqual(send(self.a).status_code, 409)
+        self.assertEqual(before, cached(self.a))

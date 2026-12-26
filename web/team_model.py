@@ -183,9 +183,9 @@ class Team:
             require(
                 "old_hash" in d and base_hash == d["old_hash"], "正文有变化，请同步后对照两份稿件"
             )
-            mr_id = seq
+            mr_id = len(self.reviews) + 1
             mr = {
-                "id": seq,
+                "id": mr_id,
                 "author": event["author"],
                 "account": event["account"],
                 "block_key": key,
@@ -193,7 +193,7 @@ class Team:
                 "reviews": [],
                 "merged_commit_id": None,
             }
-            self.reviews[seq] = mr
+            self.reviews[mr_id] = mr
         else:
             mr = self.reviews.get(number(d, "mr_id"))
             require(
@@ -218,7 +218,13 @@ class Team:
             and (mr.get("proposal") != proposal or mr.get("base_hash") != base_hash),
             "稿件没有变化，请先修改",
         )
-        mr.update(source=seq, proposal=proposal, base_hash=base_hash, status="open")
+        mr.update(
+            source=seq,
+            proposal=proposal,
+            base_hash=base_hash,
+            status="open",
+            revision=mr.get("revision", 0) + 1,
+        )
         return {"mr_id": mr_id, "commit_id": seq}
 
     def _decision(self, event, seq):
@@ -253,6 +259,7 @@ class Team:
         mr["reviews"].append(
             {
                 "reviewer": event["author"],
+                "revision": mr["revision"],
                 "source_commit_id": mr["source"],
                 "verdict": verdict,
                 "comments": [{"body": reason}] if reason else [],
@@ -276,13 +283,16 @@ class Team:
         seq = len(self.receipts) + 1
         author = string(event, "author", 80)
         account = string(event, "account", 80)
-        require(
-            self.members.setdefault(author, account) == account,
-            "署名已被其他成员使用，请改用不同署名",
-        )
         action = event["action"]
         d = event["data"]
-        if action == "submit":
+        if action == "join":
+            require(author not in self.members, "署名已被其他成员使用，请改用不同署名")
+            require(account not in self.members.values(), "此账号已加入，请使用原来的署名")
+            self.members[author] = account
+        require(self.members.get(author) == account, "请先使用本人仓库账号加入团队", 403)
+        if action == "join":
+            result = {"joined": True}
+        elif action == "submit":
             result = self._submit(event, seq)
         elif action in ("review", "merge"):
             result = self._decision(event, seq)

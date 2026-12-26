@@ -129,7 +129,7 @@ class Branch:
             raise Moved()
 
 
-def exchange(client, path, cache=None, initial=None, event=None):
+def exchange(client, path, cache=None, initial=None, event=None, registration=None):
     """Retry the user's intent, never a stale tree. Verify even a successful send by reading it."""
     for attempt in range(4):
         remote = Branch(client, path)
@@ -148,6 +148,11 @@ def exchange(client, path, cache=None, initial=None, event=None):
         extends(cache, journal)
         team = replay(journal)
         result = {}
+        if registration:
+            # Reserve the byline before caching a connection, even for a team with no drafts.
+            event = dict(registration, action="join", project_id=team.id, data={})
+            if team.members.get(event["author"]) == event["account"]:
+                return journal, team, result
         if event:
             try:
                 result = team.apply(event)

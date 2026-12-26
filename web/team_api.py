@@ -110,11 +110,6 @@ def register_team(app, get_db):
         journal, team, result = transfer(
             info["remote"], info["login"], string(data, "secret", 4096), factory, **options
         )
-        require(
-            team.members.get(info["member"], _hash(info["login"].casefold()))
-            == _hash(info["login"].casefold()),
-            "这个署名已被使用，请换一个署名",
-        )
         save(db, info, journal)
         return jsonify(public(info, team, result))
 
@@ -144,16 +139,21 @@ def register_team(app, get_db):
             400,
         )
         start = None
+        rid = string(data, "request_id", 32)
+        require(re.fullmatch("[a-f0-9]{32}", rid), "请求编号无效", 400)
+        registration = {
+            "author": info["member"],
+            "account": _hash(info["login"].casefold()),
+            "request_id": rid,
+        }
         if data["mode"] == "create":
-            rid = string(data, "request_id", 32)
-            require(re.fullmatch("[a-f0-9]{32}", rid), "创建编号无效", 400)
             if data.get("empty") is True:
                 snapshot = {"sections": [], "cards": [], "blocks": []}
             else:
                 snapshot = share_preview(db)
                 require(_hash(snapshot) == data.get("preview_hash"), "共享内容已变化，请重新确认")
             start = dict(snapshot, title=string(data, "title"), version=1, project_id="team-" + rid)
-        return run(db, info, data, initial=start)
+        return run(db, info, data, initial=start, registration=registration)
 
     def sync(db):
         local_only()
