@@ -4,7 +4,6 @@
 接口预留真实 LLM 替换点（见 mock_extract 注释）。
 collaboration.py 提供本地单项目的 ChangeUnit 历史与三方合并，接口见 README.md。
 """
-import hashlib
 import os
 import re
 import json
@@ -16,7 +15,8 @@ from urllib.parse import quote
 from flask import Flask, Response, g, jsonify, request, render_template
 
 from collaboration import (COLLABORATION_SCHEMA, record_audit, register_collaboration,
-                           migrate_mounts, projection_report, version_live_edits)
+                           evidence_revision, migrate_mounts, projection_report, version_live_edits)
+from writing import WRITING_SCHEMA, register_writing
 from evidence_demo import build_blueprint
 from exporter import build_csv, build_markdown, find_substring_violations
 from importer import clean_entry, dedupe_key, fetch_crossref, parse_bibtex, parse_doi_lines, parse_ris
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS card_sections (
   section_id INTEGER NOT NULL,
   PRIMARY KEY (card_id, section_id)
 );
-""" + COLLABORATION_SCHEMA
+""" + COLLABORATION_SCHEMA + WRITING_SCHEMA
 
 DEFAULT_TEMPLATE = {
     "name": "通用提取模板",
@@ -148,7 +148,8 @@ def init_db():
 def split_sentences(text):
     if not text:
         return []
-    parts = re.split(r"(?<=[。！？.!?])\s*", text)
+    # Decimal points inside a measurement must stay in the verbatim excerpt.
+    parts = re.split(r"(?<=[。！？!?])\s*|(?<=\.)(?!\d)\s*", text)
     return [p.strip() for p in parts if p.strip()]
 
 
@@ -186,6 +187,11 @@ init_db()
 # ---------- 页面 ----------
 @app.route("/")
 def index():
+    return render_template("workbench.html")
+
+
+@app.get("/classic")
+def classic():
     return render_template("index.html")
 
 
@@ -283,9 +289,7 @@ def extract():
 
 
 def _card_revision(row):
-    fields = ["paper_id", "template_id", "field", "claim", "excerpt", "excerpt_status",
-              "status", "confidence", "evidence_type", "field_values_json"]
-    return hashlib.sha256(json.dumps([row[k] for k in fields]).encode()).hexdigest()
+    return evidence_revision(dict(row), json.loads(row["field_values_json"]))
 
 
 @app.route("/api/cards", methods=["GET"])
@@ -739,6 +743,7 @@ def export_cards_json():
 
 # 协作引擎独立维护 ChangeUnit 历史；常规列表是 main 的活动投影。
 register_collaboration(app, get_db)
+register_writing(app, get_db)
 
 
 if __name__ == "__main__":

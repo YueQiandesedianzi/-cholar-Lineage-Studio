@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Σcholar Lineage Studio</title>
+<title>溯文 ReviewGit · 高级工具</title>
 <style>
   :root { --blue:#2563eb; --amber:#f59e0b; --green:#16a34a; --red:#dc2626; --gray:#64748b; --line:#e2e8f0; }
   * { box-sizing: border-box; }
@@ -162,8 +162,9 @@
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
 <header>
-  <h1>Σcholar Lineage Studio</h1>
+  <h1>溯文 ReviewGit · 高级工具</h1>
   <span class="tag">导入 → 提取 → 核验 → 框架 → 分支/审核/合并/版本 · AI 提取为 Mock</span>
+  <a href="/" style="color:white">返回写作台</a>
   <a href="/demo/#overview" style="color:#d4e4ff">证据链演示</a>
   <span class="identity" title="用于提交作者 / 分支负责人 / 操作人；审核人单独填写">
     当前身份
@@ -1937,7 +1938,7 @@ async function reviewMergeRequest(verdict) {
     comments.push({unit_key, body});
   }
   await api('/api/merge-requests/' + m.id + '/reviews', { method:'POST', body: JSON.stringify({
-    reviewer:$('#g-reviewer').value.trim(), verdict, comments
+    reviewer:$('#g-reviewer').value.trim(), verdict, comments, signature:m.preview.signature
   }) });
   $('#g-comment-body').value = '';
   await showMergeRequest(m.id);
@@ -1961,7 +1962,7 @@ async function mergeMergeRequest() {
     '合并前系统会再次校验最新审核、冲突状态与全部已核验卡片的摘录子串。',
     '合并');
   if (!ok) return;
-  await api('/api/merge-requests/' + m.id + '/merge', { method:'POST', body: JSON.stringify({actor:$('#g-mr-actor').value.trim()}) });
+  await api('/api/merge-requests/' + m.id + '/merge', { method:'POST', body: JSON.stringify({actor:$('#g-mr-actor').value.trim(), signature:m.preview.signature}) });
   notify('合并成功：目标分支已生成合并提交', 'success');
   await loadCollaboration(); await loadCards(); await loadSections();
 }
@@ -1988,8 +1989,11 @@ async function showTag(id) {
 
 bindIdentities();
 bindCardToolbar();
-const openOutline = window.location.hash === '#overview';
-if (openOutline) $('#tab-outline').click();
+const tab = location.hash === '#overview' ? 'outline' : location.hash.slice(1);
+const openOutline = tab === 'outline';
+if (['templates','extract','outline','collaboration'].includes(tab)) {
+  document.getElementById('tab-' + tab).click();
+}
 guard(async () => {
   const tasks = [loadPapers(), loadTemplates(), loadCards()];
   if (!openOutline) tasks.push(loadSections());

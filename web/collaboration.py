@@ -19,6 +19,7 @@ main transactionally. Card-to-section links remain outside the version model.
 
 import hashlib
 import json
+import re
 import sqlite3
 from collections import deque
 from contextlib import contextmanager
@@ -810,6 +811,7 @@ def _mr_payload(db, mr):
                 "base_content": (preview["base_snapshot"].get(key) or {}).get("content"),
                 "ours_content": (preview["target_snapshot"].get(key) or {}).get("content"),
                 "theirs_content": (preview["source_snapshot"].get(key) or {}).get("content"),
+                "theirs_hash": (preview["source_snapshot"].get(key) or {}).get("hash"),
             } for key in preview["changed_unit_keys"]],
         },
     })
@@ -831,19 +833,20 @@ def _mark_head_changed(db, branch_id, reopen_source=True):
 
 
 def _desired_cards(snapshot):
-    ids = set()
-    for key in snapshot:
-        if key.startswith("card_attr:") or key.startswith("card_field:"):
-            parts = key.split(":")
-            if len(parts) >= 3:
-                ids.add(int(parts[1]))
+    fields_by_id = {}
+    for key, unit in snapshot.items():
+        if key.startswith(("card_attr:", "card_field:")):
+            kind, identifier, name = key.split(":", 2)
+            fields = fields_by_id.setdefault(int(identifier), {})
+            if kind == "card_field":
+                fields[name] = unit["content"]
     cards = {}
     defaults = {
         "paper_id": None, "template_id": None, "field": None, "claim": None,
         "excerpt": None, "excerpt_status": "verbatim_verified",
         "evidence_type": "claim", "confidence": 0.8, "status": "pending",
     }
-    for card_id in sorted(ids):
+    for card_id, fields in sorted(fields_by_id.items()):
         values = dict(defaults)
         for attr in CARD_ATTRS:
             key = "card_attr:%s:%s" % (card_id, attr)
@@ -852,13 +855,44 @@ def _desired_cards(snapshot):
         if (isinstance(values["paper_id"], bool) or
                 not isinstance(values["paper_id"], int) or values["paper_id"] <= 0):
             raise ApiError(409, "最终快照中的卡片 %s 缺少有效 paper_id" % card_id)
-        fields = {}
-        prefix = "card_field:%s:" % card_id
-        for key, unit in snapshot.items():
-            if key.startswith(prefix):
-                fields[key[len(prefix):]] = unit["content"]
         cards[card_id] = (values, fields)
     return cards
+
+
+def evidence_revision(values, fields):
+    attrs = [values.get(k) for k in CARD_ATTRS]
+    # SQLite reads a numeric confidence back as REAL, even for an integer in JSON.
+    if values.get("confidence") is not None:
+        attrs[CARD_ATTRS.index("confidence")] = float(values["confidence"])
+    return _hash([attrs, fields])
+
+
+def check_proofs(snapshot, keys):
+    """Check submitted blocks against actual evidence at review, merge and export."""
+    blocks = [snapshot[key]["content"] for key in keys
+              if key.startswith("block:") and key in snapshot]
+    bound = [block for block in blocks if "proofs" in block]
+    if not bound:
+        return
+    cards = _desired_cards(snapshot)
+    for block in bound:
+        proofs = block["proofs"]
+        sid = block.get("section_id")
+        text = block.get("text", "")
+        matches = re.findall(r"\[证据 #([1-9][0-9]{0,17})\]", text)
+        ids = set(matches)
+        if (not ids or not isinstance(proofs, dict) or ids != set(proofs) or
+                text.count("[证据 #") != len(matches) or
+                not re.sub(r"\[证据 #[0-9]+\]", "", text).strip()):
+            raise ApiError(400, "请在正文中插入已核验的证据标记，并检查编号")
+        if "structure:%s" % sid not in snapshot:
+            raise ApiError(409, "章节已变化，请重新选择")
+        for cid, revision in proofs.items():
+            card = cards.get(int(cid))
+            if (not card or card[0]["status"] != "verified" or
+                    "mount:%s:%s" % (cid, sid) not in snapshot or
+                    revision != evidence_revision(*card)):
+                raise ApiError(409, "证据 #%s 已变化、未核验或未挂到本章，请重新核对" % cid)
 
 
 def _desired_structures(snapshot):
@@ -1401,6 +1435,8 @@ def register_collaboration(app, get_db):
             preview = _compute_preview(db, mr)
             if data.get("signature", preview["signature"]) != preview["signature"]:
                 raise ApiError(409, "稿件有更新，请重新核对后审核")
+            if verdict == "approve":
+                check_proofs(preview["merged"], preview["changed_unit_keys"])
             # Inline review must identify a unit changed by this source branch,
             # rather than an arbitrary unit merely present in some snapshot.
             valid_keys = set(preview["changed_unit_keys"])
@@ -1557,6 +1593,7 @@ def register_collaboration(app, get_db):
                         conflict["unit_type"], conflict["resolved_content_hash"], content,
                     )
             target = preview["target_branch"]
+            check_proofs(final, preview["changed_unit_keys"])
             if target["name"] == "main":
                 _apply_main_projection(db, final)
             changes = _diff(preview["target_snapshot"], final)

@@ -20,6 +20,10 @@ os.environ["REVIEWGIT_DB"] = db
 
 import app
 c = app.app.test_client()
+with app.app.app_context():
+    seed_db = app.get_db()
+    seed_db.execute("UPDATE workspace_info SET title='聚酰亚胺建模综述（示例）' WHERE id=1")
+    seed_db.commit()
 
 PAPERS = [
  {"title": "Hierarchical multiscale analysis of polyimide films by molecular dynamics simulation",

@@ -1705,6 +1705,104 @@ ER  -
             version = self.app_module.schema_version(self.app_module.get_db())
         self.assertEqual(version, 2)
 
+    def writing_data(self):
+        card = self.make_card("Measured under controlled conditions.")
+        workspace = self.api_json("GET", "/api/workspace")
+        section = workspace["sections"][0]
+        self.api_json("POST", "/api/cards/%s/assign" % card["id"],
+                      json={"section_id": section["id"]})
+        return {"request_id": "retry-1", "project_id": workspace["project_id"],
+                "section_id": section["id"], "section_title": section["title"],
+                "block_key": None, "old_hash": None, "author": "Alice", "mr_id": None,
+                "text": "实验条件已受控。[证据 #%d]" % card["id"],
+                "proofs": {str(card["id"]): card["revision"]}}
+
+    def test_submit_retry_return_resubmit_merge_and_fixed_version(self):
+        payload = self.writing_data()
+        submit = "/api/writing/submit"
+        sent = self.api_json("POST", submit, expected=201, json=payload)
+        again = self.api_json("POST", submit, json=payload)
+        self.assertEqual(again["mr_id"], sent["mr_id"])
+        self.assertTrue(again["replay"])
+        self.assert_error(self.client.post(submit, json=dict(payload, text="changed")), 409)
+        self.assertEqual(len(self.api_json("GET", "/api/merge-requests")), 1)
+        self.assertEqual(self.api_json("GET", "/api/workspace")["blocks"], [])
+        export = "/api/export/manuscript/%d.md"
+        self.assert_error(self.client.get(export % sent["commit_id"]), 409)
+        url = "/api/merge-requests/%d" % sent["mr_id"]
+        preview = self.api_json("GET", url)["preview"]
+        change = preview["changes"][0]
+        self.assert_error(self.client.post(url + "/reviews", json={
+            "reviewer": "Alice", "verdict": "approve"}), 400)
+        self.api_json("POST", url + "/reviews", expected=201, json={
+            "reviewer": "Bob", "verdict": "request_changes",
+            "signature": preview["signature"],
+            "comments": [{"unit_key": change["unit_key"], "body": "补充限定范围"}]})
+        update = dict(payload, request_id="retry-2", text="本次" + payload["text"],
+                      mr_id=sent["mr_id"], block_key=change["unit_key"],
+                      old_hash=change["theirs_hash"])
+        revised = self.api_json("POST", submit, expected=201, json=update)
+        self.assertEqual(sent["mr_id"], revised["mr_id"])
+        self.assert_error(self.client.post(submit, json=dict(update, request_id="old")), 409)
+        detail = self.api_json("GET", url)
+        self.assertEqual(detail["status"], "open")
+        self.assertEqual(detail["review_status"]["approvals"], 0)
+        self.assertEqual(detail["reviews"][0]["comments"][0]["body"], "补充限定范围")
+        signature = detail["preview"]["signature"]
+        self.api_json("POST", url + "/reviews", expected=201,
+                      json={"reviewer": "Bob", "verdict": "approve", "signature": signature})
+        result = self.api_json("POST", url + "/merge", expected=(200, 201),
+                               json={"actor": "Editor", "signature": signature})
+        fixed = export % result["merge_commit_id"]
+        response = self.client.get(fixed)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(update["text"], response.get_data(as_text=True))
+        self.assertIn("Measured under controlled conditions.", response.get_data(as_text=True))
+        self.api_json("PUT", "/api/sections/%d" % payload["section_id"], json={"title": "新章节名"})
+        self.assertEqual(response.data, self.client.get(fixed).data)
+        self.assertTrue(self.api_json("GET", "/api/consistency")["ok"])
+        self.assert_error(self.client.delete("/api/sections/%d" % payload["section_id"]), 409)
+
+    def test_submission_invalid_proof_or_wrong_project_leaves_no_branch(self):
+        payload = self.writing_data()
+        for overrides, status in [({"proofs": {}}, 400), ({"project_id": "other"}, 409),
+                                  ({"proofs": {"1": "stale"}}, 409), ({"text": "无引用"}, 400)]:
+            self.assert_error(self.client.post("/api/writing/submit",
+                                               json=dict(payload, **overrides)), status)
+        self.assertEqual(len(self.api_json("GET", "/api/branches")), 1)
+        self.assertEqual(self.api_json("GET", "/api/merge-requests"), [])
+
+    def test_revoked_evidence_blocks_approved_article_even_after_preview(self):
+        payload = self.writing_data()
+        sent = self.api_json("POST", "/api/writing/submit", expected=201, json=payload)
+        url = "/api/merge-requests/%d" % sent["mr_id"]
+        self.api_json("POST", url + "/reviews", expected=201,
+                      json={"reviewer": "Bob", "verdict": "approve"})
+        cid = next(iter(payload["proofs"]))
+        self.api_json("POST", "/api/cards/%s/verify" % cid, json={"action": "reject"})
+        self.api_json("POST", url + "/preview", json={})
+        self.assert_error(self.client.post(url + "/merge", json={"actor": "Editor"}), 409)
+        self.assert_error(self.client.post(url + "/reviews",
+                                           json={"reviewer": "Chris", "verdict": "approve"}), 409)
+        self.assertEqual(self.api_json("GET", "/api/workspace")["blocks"], [])
+
+    def test_two_first_drafts_of_same_section_conflict(self):
+        first = self.writing_data()
+        second = dict(first, request_id="other", author="Bob", text="另一作者。" + first["text"])
+        urls = []
+        for payload in [first, second]:
+            sent = self.api_json("POST", "/api/writing/submit", expected=201, json=payload)
+            url = "/api/merge-requests/%d" % sent["mr_id"]
+            self.api_json("POST", url + "/reviews", expected=201,
+                          json={"reviewer": "Chris", "verdict": "approve"})
+            urls.append(url)
+        self.api_json("POST", urls[0] + "/merge", json={"actor": "Chris"})
+        preview = self.api_json("POST", urls[1] + "/preview", json={})["preview"]
+        self.assertEqual(preview["conflict_count"], 1)
+        self.assert_error(self.client.post(urls[1] + "/merge", json={"actor": "Chris"}), 409)
+        blocks = self.api_json("GET", "/api/workspace")["blocks"]
+        self.assertEqual([b["content"]["text"] for b in blocks], [first["text"]])
+
     def test_public_demo_failed_report_retry_review_merge_and_history(self):
         endpoint = "/demo/state"
         data = self.api_json("GET", endpoint)
