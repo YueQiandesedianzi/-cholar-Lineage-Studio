@@ -27,6 +27,8 @@ async function switchProject(state, password = '') {
     /* A new tab can still reopen the cache from the team page. */
   }
   person = team?.member || read('reviewgit.identity', {}).me || '';
+  study.node = null;
+  study.legacy = false;
   project = mr = draft = sid = cardId = paperId = blockKey = savedPoint = null;
   filter = 'all';
   page = 'task';
@@ -54,6 +56,32 @@ async function exchangeTeam(action, data, requestId = uid()) {
     throw error;
   }
 }
+// Check only when this tab has a live connection. Never swap an editor,
+// comparison or approval form while somebody is working in it.
+let checkingTeam = false;
+async function checkTeamUpdates() {
+  if (!team || !credential || busy || checkingTeam || document.hidden || $('#modal').open) return;
+  const current = team;
+  checkingTeam = true;
+  try {
+    const state = await api('/api/team/sync', {
+      secret: credential,
+      project_id: current.project.project_id,
+      binding: current.binding,
+    });
+    if (current !== team || busy || state.sequence <= current.sequence) return;
+    $('#update').textContent = '查看新动态 · ' + (state.sequence - current.sequence);
+    $('#update').classList.add('tag');
+  } catch (error) {
+    if (current !== team || busy) return;
+    if (error.status === 403) credential = '';
+    $('#update').textContent = '检查未完成 · 重试';
+  } finally {
+    checkingTeam = false;
+  }
+}
+window.setInterval(checkTeamUpdates, 60000);
+
 async function syncNow() {
   await exchangeTeam();
   await load();
@@ -90,9 +118,11 @@ function syncPage() {
   const current = team || linked;
   const verbs = {
     join: '加入了团队',
-    section: '新建了章节',
+    section: '新增了大纲节点',
+    plan: '修改了段落计划',
     evidence: '共享了原句',
     submit: '提交了审稿单',
+    comment: '评论了审稿单',
     review: '通过了审稿单',
     merge: '合入了审稿单',
     tag: '固定了版本',
@@ -108,7 +138,7 @@ function syncPage() {
     <b>${esc(current.member)} · ${esc(current.login)}</b><div class="pad address">${esc(current.remote)}</div>
     <small>邀请同伴加入私有仓库后，只分享上面的地址。每人使用自己的账号和不同署名。</small>
     ${team ? button('credentials', credential ? '更换凭据' : '输入凭据', 'btn') + button('leaveTeam', '切回本机项目', 'link') : ''}</div>
-    <div class="box stack"><h3>草稿只在这台电脑上</h3><p>送审、审核、合入会立即发送。其他成员点「同步更新」后可见。</p><small>本机项目和团队稿分开保存。切换时会清除页面中的凭据。</small></div></aside></div>`;
+    <div class="box stack"><h3>草稿只在这台电脑上</h3><p>送审、评论、审核、合入会立即发送。连接后，当前页面每分钟检查一次新动态。点击更新取回内容。</p><small>本机项目和团队稿分开保存。切换时会清除页面中的凭据。</small></div></aside></div>`;
 }
 
 async function setupTeam(create) {
@@ -123,8 +153,8 @@ async function setupTeam(create) {
   }
   const snapshot = preview?.snapshot;
   const range = snapshot
-    ? `<label class="choice"><input type="checkbox" name="include">一并分享本机的 ${snapshot.sections.length} 章目录、${snapshot.cards.length} 条已核验原句和 ${snapshot.blocks.length} 段已合稿正文</label>
-    <details><summary>查看将发送的具体内容</summary><div class="limit">${snapshot.sections.map((s) => esc(s.title)).join(' · ')}
+    ? `<label class="choice"><input type="checkbox" name="include">一并分享本机的 ${snapshot.sections.length}  个大纲节点（含段落计划）、${snapshot.cards.length} 条已核验原句和 ${snapshot.blocks.length} 段已合稿正文</label>
+    <details><summary>查看将发送的具体内容</summary><div class="limit">${snapshot.sections.map((s) => esc(s.title) + (s.plan ? '<p>' + esc([s.plan.author, s.plan.point, ...s.plan.cases.map((c) => '[' + c.source + '] ' + c.figure + ' ' + c.caption), s.plan.assessment, s.plan.bridge].filter(Boolean).join(' · ')) + '</p>' : '')).join(' · ')}
     ${snapshot.cards.map((c) => `<p>#${c.id} ${esc([c.title, c.doi, c.field, c.claim, c.excerpt].filter(Boolean).join(' · '))}</p>`).join('')}
     ${snapshot.blocks.map((b) => `<p>${esc(b.text)}</p>`).join('')}</div></details>`
     : problem
@@ -180,12 +210,18 @@ function sharedLibrary() {
   <small>共享前由提交人核对原文。内容写入项目历史，发布前请确认有权分享。</small></div>
   <aside class="box stack" id="source" tabindex="-1">${current ? source(current) + current.section_ids.map((sidValue) => button('writeWith:' + current.id + ':' + sidValue, '用于「' + esc(project.sections.find((s) => s.id === sidValue).title) + '」', 'btn weak')).join('') : '在这里查看出处和逐字摘录。'}</aside></div></div>`;
 }
-function shareEvidence() {
+async function shareEvidence() {
   const rid = uid();
+  const [refs, sources] = await Promise.all([api('/api/cards'), api('/api/papers')]);
+  const usable = refs.filter((r) => r.status === 'verified');
+  const picker = usable.length
+    ? `<label>选用本机已核验的原句<select id="localRef">${option('', '选择一条，按需共享', '')}${usable.map((r) => option(r.id, r.paper_title + ' · ' + r.claim)).join('')}</select></label>`
+    : '<small>可先切回本机项目，在文献库选用 Zotero 论文并核验原句。</small>';
+
   form(
     '共享已核对的原句',
-    `<label>用于章节<select name="section">${project.sections.map((s) => option(s.id, s.title, sid)).join('')}</select></label>
-    ${input('title', '文献标题')}<label>DOI（选填）<input name="doi"></label>${input('field', '证据类型', '实验结果')}${input('claim', '这条原句支持什么结论？')}
+    `${picker}<label>用于章节<select name="section">${project.sections.map((s) => option(s.id, nodeLabel(s), sid)).join('')}</select></label>
+    <label>文献标题<input name="title" required maxlength="2000"></label><label>DOI（选填）<input name="doi"></label>${input('field', '原文位置', '结果')}<label>转述<textarea name="claim" required maxlength="2000"></textarea></label>
     <label>原文摘录<textarea name="excerpt" required maxlength="8000" rows="4"></textarea></label>
     <label class="choice"><input type="checkbox" required>已逐字核对，允许团队保存这条摘录</label>`,
     '共享给团队',
@@ -196,4 +232,19 @@ function shareEvidence() {
       await load();
     },
   );
+  $('#localRef')?.addEventListener('change', (e) => {
+    const ref = usable.find((r) => r.id === +e.target.value);
+    const source = sources.find((p) => p.id === ref?.paper_id);
+    const formNode = $('#dialogForm');
+    const info = {
+      title: source?.title,
+      doi: source?.doi,
+      field: ref?.field,
+      excerpt: ref?.excerpt,
+      claim: ref?.claim,
+    };
+    for (const [name, value] of Object.entries(info))
+      formNode.elements.namedItem(name).value = value || '';
+    formNode.querySelector('[type="checkbox"]').checked = false;
+  });
 }

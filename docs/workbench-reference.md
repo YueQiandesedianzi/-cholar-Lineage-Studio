@@ -10,15 +10,30 @@
 
 ## 日常工作台
 
-默认入口 `/` 按工作顺序组织为「我的任务、章节写作、文献与证据、审核、版本与导出、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开高级工具中的框架页。合成示例保留在 `/demo/#overview`。
+默认入口 `/` 按工作顺序组织为「项目首页、文献库、IMRaD 模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
 
 - 浏览器草稿按资料库与署名区分。关闭隐私模式、清除站点数据或切换端口前下载草稿。数据库备份不含这些草稿。
 - 选一章，在正文光标处插入 `[证据 #1]` 一类的标记。送审前确认所引证据已核验并挂在本章。再修改时，旧批准不计入新提交。
 - 本机模式提交审核在同一事务内创建本地分支、正文提交、审稿单和重试回执。请求失败时原草稿保留。已送审的保存位置是本地项目。
-- 审核人点击「审核通过」后才可合入。审核页只为本工作台发起的单块正文提供简化界面。复杂冲突和多项变更使用高级工具。
+- 审核人点击「审核通过」后才可合入。审核页只为本工作台发起的单块正文提供简化界面。复杂冲突和多项变更使用维护工具。
 - 当前团队稿与按提交编号导出的正文不包含未合入草稿。旧版直接在主干建立的正文块可能没有引用指纹，交付前请额外核对。
 
 [界面与分工](product.md) · [数据保护、升级与回退](data-safety.md)
+
+## 本机论文与大纲
+
+[使用步骤、范围、缓存和配置](zotero-imrad.md)。Zotero 及核验接口只允许本机同源访问。前端使用工作台已有的 Flask 服务，PDF 复用项目随附的 PDF.js。
+
+| 方法 | 地址 | 约定 |
+| --- | --- | --- |
+| GET | `/api/zotero/collections`、`/api/zotero/items` | 本机个人库，后者接受 `q`、`collection` 和 `start` |
+| POST | `/api/zotero/select` | `key` 指定题录，可选 `attachment` 必须为该条目的 PDF。只向溯文本机库写入快照 |
+| GET | `/api/reading/<pid>` | IMRaD 及图注候选、建议、人工状态、字段版本和本机连接配置状态 |
+| GET | `/api/reading/<pid>/pdf` | 必须带 `X-ReviewGit-Preview: 1`，按已选条目验证索引并只读预览本机托管文件 |
+| POST | `/api/reading/<pid>` | 传 `slot, actor, quote, revision`。`action` 可取 `analyze, suggest, approve`。建议用 `note`，确认需 `claim`、`checked: true`。过期版本返回 409 |
+| POST / PUT | `/api/sections`、`/api/sections/<sid>` | 新建时传 `parent_id` 嵌套。段落 `plan` 含 `role, point, cases, assessment, bridge`。更新带 `previous` 和 `old_title` 防止覆盖 |
+
+团队动作 `section` 可添加层级和段落，`plan` 可比较后修订计划。没有案例的开篇、结尾允许个人表述单独送审，仍需同伴确认。出现引用标记时照常校验来源及指纹。
 
 ## 团队同步接口
 
@@ -38,7 +53,7 @@
 
 应用的账号摘要和署名能约束正常客户端的操作，无法阻止有仓库写权限者直接构造历史。新设备没有旧副本可供比对。一旦发现不兼容的历史，保留缓存并由负责人核对仓库。未实现服务器签名、角色隔离或实时协同编辑。
 
-## 高级工具
+## 维护工具
 
 `/classic` 保留以下五个工具页。**文献 / 提取模板 / 提取与核验 / 综述框架 / 协作与版本**。
 
@@ -301,7 +316,7 @@ reviewgit/
     ├── reconcile.py                # 离线差异检查
     ├── static/                     # 写作台 CSS 和 JavaScript
     ├── templates/workbench.html     # 写作台
-    ├── templates/index.html         # 高级工具
+    ├── templates/index.html         # 维护工具
     ├── tests/
     │   ├── workbench.test.cjs        # 真实服务与 DOM 联调
     │   ├── test_collaboration.py     # Flask + SQLite 隔离回归

@@ -21,8 +21,10 @@ CREATE TABLE IF NOT EXISTS team_cache (
 FIELDS = {
     "submit": "section_id section_title old_hash block_key text mr_id proofs resolved_against",
     "review": "mr_id verdict reason checks signature",
+    "comment": "mr_id signature reason",
     "merge": "mr_id signature",
-    "section": "title",
+    "section": "title parent_id plan",
+    "plan": "id title plan previous old_title",
     "evidence": "title doi field claim excerpt section_ids",
     "tag": "name commit_id",
 }
@@ -99,6 +101,7 @@ def command(data, row):
         "request_id": string(cmd, "request_id", 32),
         "author": row["member"],
         "account": _hash(row["login"].casefold()),
+        "at": _now(),
         "action": action,
         "data": cmd["data"],
     }
@@ -142,6 +145,7 @@ def register_team(app, get_db):
         rid = string(data, "request_id", 32)
         require(re.fullmatch("[a-f0-9]{32}", rid), "请求编号无效", 400)
         registration = {
+            "at": _now(),
             "author": info["member"],
             "account": _hash(info["login"].casefold()),
             "request_id": rid,

@@ -1765,6 +1765,32 @@ ER  -
                 "text": "实验条件已受控。[证据 #%d]" % card["id"],
                 "proofs": {str(card["id"]): card["revision"]}}
 
+    def test_independent_version_bound_comment(self):
+        payload = self.writing_data()
+        sent = self.api_json("POST", "/api/writing/submit", expected=201, json=payload)
+        url = "/api/merge-requests/%d" % sent["mr_id"]
+        preview = self.api_json("GET", url)["preview"]
+        data = dict(mr_id=sent["mr_id"], actor="Bob", reason="核对数据",
+                    signature=preview["signature"], project_id=payload["project_id"])
+        endpoint = "/api/writing/comment"
+        self.assert_error(self.client.post(endpoint, json=dict(data, reason=" ")), 400)
+        self.assert_error(self.client.post(endpoint, json=dict(data, project_id="other")), 409)
+        self.api_json("POST", endpoint, json=data)
+        self.assertEqual(self.api_json("GET", url)["reviews"], [])
+        self.api_json("POST", url + "/reviews", expected=201, json={
+            "reviewer": "Bob", "verdict": "request_changes", "signature": preview["signature"]})
+        change = preview["changes"][0]
+        update = dict(payload, request_id="retry-2", text="修订" + payload["text"],
+                      mr_id=sent["mr_id"], block_key=change["unit_key"],
+                      old_hash=change["theirs_hash"])
+        self.api_json("POST", "/api/writing/submit", expected=201, json=update)
+        self.assert_error(self.client.post(endpoint, json=data), 409)
+        history = self.api_json("GET", "/api/workspace")["timeline"]
+        comment = next(row for row in history if row["action"] == "comment")
+        self.assertEqual(comment["source"], sent["commit_id"])
+        self.assertEqual(comment["reason"], "核对数据")
+        self.assertEqual(history[-1]["before"], payload["text"])
+
     def test_submit_retry_return_resubmit_merge_and_fixed_version(self):
         payload = self.writing_data()
         submit = "/api/writing/submit"

@@ -76,9 +76,11 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                         try:
                             with urllib.request.urlopen(self.base_url + "/", timeout=1) as response:
                                 html = response.read().decode("utf-8")
-                            self.assertIn("分章写综述，逐句核对证据", html)
+                            self.assertIn("和同伴一起写文献综述", html)
                             self.assertIn('href="/classic"', html)
-                            for asset in ("/static/workbench.js", "/static/workbench.css"):
+                            for asset in ("/static/workbench.js", "/static/workbench.css",
+                                          "/static/studio.js", "/static/studio.css",
+                                          "/static/advanced.css"):
                                 with urllib.request.urlopen(self.base_url + asset, timeout=2) as response:
                                     self.assertGreater(len(response.read()), 1000)
                             with urllib.request.urlopen(self.base_url + "/classic", timeout=2) as response:

@@ -1,9 +1,11 @@
 """Writing UI for the existing local history. One transaction per submission."""
 
+import json
 import re
 import uuid
 
 from flask import Response, jsonify
+from outline import local_sections, document_heads
 
 # The local writing and advanced routes share one transaction + snapshot implementation.
 from collaboration import (
@@ -37,6 +39,14 @@ from collaboration import (
 
 
 WRITING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS writing_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mr_id INTEGER NOT NULL REFERENCES merge_requests(id),
+  source_commit_id INTEGER NOT NULL REFERENCES commits(id),
+  actor TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS writing_submissions (
   request_id TEXT PRIMARY KEY,
   fingerprint TEXT NOT NULL,
@@ -54,6 +64,101 @@ def _project(db, data=None):
     return info
 
 
+def _comment(db):
+    data = _json_body()
+    actor = _text(data, "actor")
+    reason = _text(data, "reason")
+    if len(reason) > 3000 or len(actor) > 80:
+        raise ApiError(400, "评论或署名过长")
+    with _write(db, immediate=True):
+        _project(db, data)
+        mr = _mr(db, _integer(data.get("mr_id"), "mr_id"))
+        preview = _compute_preview(db, mr)
+        if mr["status"] not in MR_OPEN_STATES or data.get("signature") != preview["signature"]:
+            raise ApiError(409, "稿件已变化，请重新核对后评论")
+        if not db.execute(
+            "SELECT 1 FROM writing_submissions WHERE mr_id=? AND commit_id=?",
+            (mr["id"], preview["source_id"]),
+        ).fetchone():
+            raise ApiError(409, "请在高级工具中处理这份修改")
+        db.execute(
+            "INSERT INTO writing_comments(mr_id,source_commit_id,actor,reason,created_at) "
+            "VALUES(?,?,?,?,?)",
+            (mr["id"], preview["source_id"], actor, reason, _now()),
+        )
+    return jsonify(ok=True)
+
+
+def _timeline(db):
+    """Join immutable per-block changes, never re-diff whole snapshots on page load."""
+    events = []
+    sources = {}
+    for row in db.execute("""
+        SELECT s.mr_id, s.block_key, s.commit_id, m.author, c.created_at,
+               u.old_content_json, u.new_content_json, m.merged_commit_id,
+               v.old_content_json AS main_old, v.new_content_json AS main_new,
+               g.author AS integrator, g.created_at AS merged_at
+        FROM writing_submissions s JOIN merge_requests m ON m.id=s.mr_id
+        JOIN commits c ON c.id=s.commit_id
+        JOIN change_units u ON u.commit_id=c.id AND u.unit_key=s.block_key
+        LEFT JOIN commits g ON g.id=m.merged_commit_id AND m.source_commit_id=s.commit_id
+        LEFT JOIN change_units v ON v.commit_id=g.id AND v.unit_key=s.block_key
+        ORDER BY s.commit_id"""):
+        content = json.loads(row["new_content_json"])
+        base = dict(
+            mr_id=row["mr_id"],
+            source=row["commit_id"],
+            key=row["block_key"],
+            section_id=content["section_id"],
+            author=row["author"],
+        )
+        sources[(row["mr_id"], row["commit_id"])] = base
+        events.append(
+            dict(
+                base,
+                action="submit",
+                actor=row["author"],
+                at=row["created_at"],
+                before=json.loads(row["old_content_json"] or "{}").get("text", ""),
+                text=content["text"],
+            )
+        )
+        if row["main_new"]:
+            events.append(
+                dict(
+                    base,
+                    action="merge",
+                    actor=row["integrator"],
+                    at=row["merged_at"],
+                    version=row["merged_commit_id"],
+                    before=json.loads(row["main_old"] or "{}").get("text", ""),
+                    text=json.loads(row["main_new"])["text"],
+                )
+            )
+    for row in db.execute("""
+        SELECT r.mr_id, r.source_commit_id, r.reviewer AS actor, r.verdict, r.created_at AS at,
+               GROUP_CONCAT(c.body, char(10)) AS reason, 'review' AS action
+        FROM reviews r LEFT JOIN review_comments c ON c.review_id=r.id GROUP BY r.id
+        UNION ALL SELECT mr_id,source_commit_id,actor,NULL,created_at,reason,'comment'
+        FROM writing_comments"""):
+        base = sources.get((row["mr_id"], row["source_commit_id"]))
+        if base:
+            events.append(
+                dict(
+                    base,
+                    action=row["action"],
+                    actor=row["actor"],
+                    at=row["at"],
+                    verdict=row["verdict"],
+                    reason=row["reason"],
+                )
+            )
+    # Local SQLite timestamps have second precision. Keep a merge after its decisions.
+    return sorted(
+        events, key=lambda e: (e["at"], e.get("version", e["source"]), e["action"] == "merge")
+    )
+
+
 def _workspace(db):
     with _write(db):
         main = _ensure_main(db)
@@ -65,7 +170,7 @@ def _workspace(db):
             if key.startswith("block:")
         ]
         blocks.sort(key=lambda b: (b["content"].get("ord", 0), int(b["key"].split(":")[1])))
-        sections = [dict(r) for r in db.execute("SELECT * FROM sections ORDER BY ord, id")]
+        sections = local_sections(db)
         reviews = [
             dict(r)
             for r in db.execute(
@@ -82,6 +187,7 @@ def _workspace(db):
             blocks=blocks,
             sections=sections,
             reviews=reviews,
+            timeline=_timeline(db),
         )
     response = jsonify(result)
     response.headers["Cache-Control"] = "no-store"
@@ -246,14 +352,20 @@ def _manuscript(db, commit_id):
         raise ApiError(409, "这个版本还没有正文")
     lines = ["# 综述正文 · 主干 #%d" % commit_id, ""]
     cited = set()
-    for sid in sorted(sections, key=lambda k: (sections[k][2], k)):
+    nodes = [
+        dict(snapshot["structure:%d" % sid]["content"], id=sid)
+        for sid in sorted(sections, key=lambda k: (sections[k][2], k))
+    ]
+    for sid, heading in document_heads(
+        nodes, {s for s, _, text in blocks.values() if text.strip()}
+    ):
         rows = sorted(
             (order, bid, text)
             for bid, (section, order, text) in blocks.items()
             if section == sid and text.strip()
         )
-        if rows:
-            lines.extend(["## " + sections[sid][0], ""])
+        if heading:
+            lines.extend([heading, ""])
         for _, bid, text in rows:
             lines.extend([text, ""])
             cited.update(snapshot["block:%d" % bid]["content"].get("proofs", {}))
@@ -275,6 +387,7 @@ def register_writing(app, get_db):
         ("/api/workspace", "GET", _workspace),
         ("/api/workspace", "PUT", _rename),
         ("/api/writing/submit", "POST", _submit),
+        ("/api/writing/comment", "POST", _comment),
         ("/api/export/manuscript/<int:commit_id>.md", "GET", _manuscript),
     ):
         app.add_url_rule(path, "writing" + view.__name__, _api_view(get_db, view), methods=[method])
