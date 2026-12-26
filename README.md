@@ -6,7 +6,7 @@
 
 **溯文帮助课题组把分头写的章节合成一份可核对的综述。** 作者在正文旁找到原句，审核人对照证据指出需要修改的地方，主编合稿后可以按版本取回正文和引用。
 
-[快速开始](#快速开始) · [项目整体介绍](docs/product.md) · [开源案例库](references/README.md) · [横向比较](references/comparison.md) · [数据保护与升级](docs/data-safety.md) · [接口与开发](docs/workbench-reference.md)
+[快速开始](#快速开始) · [两台电脑协作](docs/team-sync.md) · [项目整体介绍](docs/product.md) · [开源案例库](references/README.md) · [横向比较](references/comparison.md) · [数据保护与升级](docs/data-safety.md) · [接口与开发](docs/workbench-reference.md)
 
 [![章节写作工作台。左侧选择任务，中间编辑段落，右侧核对原文并插入出处。](docs/assets/workspace-write.png)](docs/assets/workspace-write.png)
 
@@ -25,10 +25,19 @@
 | 确认证据来自哪里 | 文献与证据 | 可回查原句、核验决定和章节关联 |
 | 核对这一版是否可以采用 | 审核 | 带理由的退回或批准，合入后生成新主干版本 |
 | 取回会上讨论的那一版 | 版本与导出 | 指定版本正文、当前证据表或数据库备份 |
+| 两台电脑各写一章 | 团队同步 | 创建或加入私有项目，互审合稿并取回同一版 |
+
+## 两台电脑怎样拿到同一份稿件
+
+1. 负责人在云效 Codeup 或 Gitee 准备私有仓库，邀请同伴并授予读写权限。在溯文打开「团队同步 → 创建团队」。默认创建空白项目，也可以预览并选择本机已核对的内容。
+2. 同伴点「加入团队」，粘贴同一 HTTPS 地址。每人用自己的仓库账号、凭据和不同署名。两台电脑各有一份本机资料库，日常操作无需安装或学习 Git。
+3. 各写一章，插入出处后提交审核。同伴点「同步更新」取回审稿单，可退回或通过。确认合入后，两边同步并在「版本与导出」下载同一版本。
+
+[查看双人试写、断网重试和冲突处理](docs/team-sync.md) · [团队连接](docs/assets/team-sync.png) · [对照原句审核](docs/assets/team-review.png) · [合入两章后的正文](docs/assets/team-version.png)
 
 ## 快速开始
 
-使用 Python 3.10 或更新版本。已有仓库副本可跳过前两行。**第一次升级已有项目，请先[备份并在副本上验证](docs/data-safety.md)**。新版本会把旧库升级至 v2。
+使用 Python 3.10 或更新版本。可直接下载并解压源码 ZIP，在该目录打开终端，从第三行开始。**第一次升级已有项目，请先[备份并在副本上验证](docs/data-safety.md)**。新版本会把旧库升级至 v2。
 
 ```bash
 git clone https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio.git
@@ -51,7 +60,7 @@ REVIEWGIT_DB=./web/my-review.sqlite3 python scripts/launch.py --empty --port 500
 | 示例 PDF 中找不到某项条件怎么办 | [试用合成示例](http://127.0.0.1:5000/demo/#overview) → 打开拉伸强度待办，在表格中补上测试温度。 |
 | 批量入库、冲突处理和恢复 | [高级工具](http://127.0.0.1:5000/classic) 保留原有五个工具页，顶部可以返回写作台。 |
 
-**运行边界**　一次服务连接一个本地 SQLite 库。浏览器草稿、项目中已送审的稿件、已合入的团队稿分开保存。署名仅用于记录。当前没有账号鉴权、远端 Git 同步或实时共编。只在可信的本机环境运行。不要让两台电脑同时读写同步盘里的数据库。
+**运行边界**　每个本机库可连接一个团队。团队模式异步交接，草稿仍在当前浏览器，论文全文保留在本机。仓库控制读写权限，溯文的署名和审批规则适合可信团队，未提供服务端角色授权或实时共编。仅在本机运行，请勿用同步盘同时读写 SQLite。已通过本机双实例与临时 Git 服务模拟，真实 Codeup、Gitee 的账号和网络联调仍待验证。
 
 ## 快速查阅开源案例
 
