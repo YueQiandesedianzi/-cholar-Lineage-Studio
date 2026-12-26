@@ -3,7 +3,7 @@
 
 用法：
   python scripts/launch.py            首次自动灌入演示语料并启动
-  python scripts/launch.py --seed     重建演示语料后启动
+  python scripts/launch.py --seed     仅在新路径创建演示语料后启动
   python scripts/launch.py --port 8000
 """
 import argparse
@@ -25,12 +25,15 @@ def ensure_seed(force: bool):
 
 def main():
     p = argparse.ArgumentParser(description="ReviewGit 前端")
-    p.add_argument("--seed", action="store_true", help="重建演示语料")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--empty", action="store_true", help="新库不导入演示语料，已有库原样打开")
+    mode.add_argument("--seed", action="store_true", help="仅在新路径创建演示语料")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=5000)
     args = p.parse_args()
 
-    ensure_seed(args.seed)
+    if not args.empty:
+        ensure_seed(args.seed)
 
     sys.path.insert(0, WEB)
     import app  # noqa: E402

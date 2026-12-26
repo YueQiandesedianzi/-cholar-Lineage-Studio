@@ -1,0 +1,125 @@
+{
+  "reviewed": "2026-12-27",
+  "cases": [
+    {
+      "name": "Decap CMS",
+      "stage": "送审与交稿",
+      "task": "作者想知道刚写的段落交出去了没有",
+      "take": "分清编辑、送审、合入，每个状态旁边突出一个下一步。",
+      "guide": "workflow/decap-cms/README.md",
+      "repo": "https://github.com/decaporg/decap-cms",
+      "sha": "0951b4e1a4b22d4387baedc84611a377efcfceee",
+      "doc": "https://decapcms.org/docs/editorial-workflows/",
+      "license": "MIT",
+      "license_url": "https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/LICENSE",
+      "source_map": [
+        {
+          "role": "工作流分列、卡片回调",
+          "url": "https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/packages/decap-cms-core/src/components/Workflow/Workflow.js#L123-L151",
+          "file": "packages/decap-cms-core/src/components/Workflow/Workflow.js"
+        },
+        {
+          "role": "检查能否发布",
+          "url": "https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/packages/decap-cms-core/src/components/Workflow/WorkflowCard.js#L156-L193",
+          "file": "packages/decap-cms-core/src/components/Workflow/WorkflowCard.js"
+        },
+        {
+          "role": "异步发布的成功与异常",
+          "url": "https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/packages/decap-cms-core/src/actions/editorialWorkflow.ts#L519-L554",
+          "file": "packages/decap-cms-core/src/actions/editorialWorkflow.ts"
+        }
+      ],
+      "reviewgit_module": "web/writing.py"
+    },
+    {
+      "name": "Zotero Reader",
+      "stage": "回查原句",
+      "task": "审核人需要从正文回到证据原句",
+      "take": "让正文证据编号、侧栏选中项和原文上下文保持对应。",
+      "guide": "evidence/zotero-reader/README.md",
+      "repo": "https://github.com/zotero/reader",
+      "sha": "bd8fdb86dc88fbce38fc4496195f0b67a6643470",
+      "doc": "https://www.zotero.org/support/pdf_reader",
+      "license": "AGPL v3",
+      "license_url": "https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/COPYING",
+      "source_map": [
+        {
+          "role": "侧栏筛选入口",
+          "url": "https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/src/common/components/sidebar/annotations-view.js#L11-L52",
+          "file": "src/common/components/sidebar/annotations-view.js"
+        },
+        {
+          "role": "指针选中和键盘导航",
+          "url": "https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/src/common/components/sidebar/annotations-view.js#L178-L216",
+          "file": "src/common/components/sidebar/annotations-view.js"
+        },
+        {
+          "role": "点击批注后的选择回调",
+          "url": "https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/src/common/components/sidebar/annotations-view.js#L302-L325",
+          "file": "src/common/components/sidebar/annotations-view.js"
+        }
+      ],
+      "reviewgit_module": "web/static/workbench.js"
+    },
+    {
+      "name": "ASReview LAB",
+      "stage": "逐条核验",
+      "task": "成员需要从大量候选句中判断哪几条可用",
+      "take": "一次只核对当前记录，把批量筛选与单条判断分开。",
+      "guide": "evidence/asreview/README.md",
+      "repo": "https://github.com/asreview/asreview",
+      "sha": "18ccb07f8e4e437345d5837eba80cefe21d7fed0",
+      "doc": "https://asreview.readthedocs.io/en/latest/lab/screening.html",
+      "license": "Apache 2.0",
+      "license_url": "https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/LICENSE",
+      "source_map": [
+        {
+          "role": "一次判定的提交路径",
+          "url": "https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx#L333-L358",
+          "file": "asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx"
+        },
+        {
+          "role": "相关与不相关按钮",
+          "url": "https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx#L501-L545",
+          "file": "asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx"
+        },
+        {
+          "role": "修改已有判定",
+          "url": "https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx#L620-L648",
+          "file": "asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx"
+        }
+      ],
+      "reviewgit_module": "web/app.py"
+    },
+    {
+      "name": "Fidus Writer",
+      "stage": "修订与复审",
+      "task": "作者收到修改意见时需要知道退回的是哪一版",
+      "take": "把修订意见绑定到文稿位置和具体版本，分别记录采纳与拒绝。",
+      "guide": "workflow/fidus-writer/README.md",
+      "repo": "https://github.com/fiduswriter/fiduswriter-editor-ts",
+      "sha": "f385c2ecaf56e90939c6e93e35165dd13e03b5b2",
+      "doc": "https://www.fiduswriter.org/how-it-works/",
+      "license": "AGPL v3",
+      "license_url": "https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/LICENSE",
+      "source_map": [
+        {
+          "role": "接受修订时的标记和位置",
+          "url": "https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/src/track/accept.ts#L1-L34",
+          "file": "src/track/accept.ts"
+        },
+        {
+          "role": "拒绝修订",
+          "url": "https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/src/track/reject.ts#L1-L36",
+          "file": "src/track/reject.ts"
+        },
+        {
+          "role": "应用拒绝事务",
+          "url": "https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/src/track/reject.ts#L137-L154",
+          "file": "src/track/reject.ts"
+        }
+      ],
+      "reviewgit_module": "web/collaboration.py"
+    }
+  ]
+}

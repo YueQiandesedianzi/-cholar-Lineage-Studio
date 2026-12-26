@@ -1,4 +1,6 @@
-export const inject = ['webServer'];
+import { startAnalysis } from './analysis.js';
+
+export const inject = { required: ['webServer'], optional: ['llm'] };
 
 const defaultPort = 5000;
 const port = Number(process.env.REVIEWGIT_DSH_PORT ?? defaultPort);
@@ -20,7 +22,7 @@ async function statusResource(request) {
     if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
       const health = await response.json().catch(() => null);
       if (health?.service === 'reviewgit' && health.status === 'ready') {
-        return Response.json({ status: 'ready', overviewUrl: `${origin}/demo/#overview` }, { headers });
+        return Response.json({ status: 'ready', overviewUrl: `${origin}/` }, { headers });
       }
     }
   } catch {
@@ -30,6 +32,7 @@ async function statusResource(request) {
 }
 
 export function apply(ctx) {
+  if (ctx.llm) startAnalysis(ctx);
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: '/reviewgit-workbench/status',

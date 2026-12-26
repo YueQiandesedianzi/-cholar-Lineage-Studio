@@ -8,9 +8,54 @@
 
 工作台使用 Flask 与 SQLite，协作历史以 ChangeUnit 保存。上述插画对应初版设计，下面的状态一览与 API 表描述当前实现。
 
-## 界面工作流
+## 日常工作台
 
-界面共五个标签页：**文献 / 提取模板 / 提取与核验 / 综述框架 / 协作与版本**。
+默认入口 `/` 按工作顺序组织为「项目首页、文献库、IMRaD 模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
+
+- 浏览器草稿按资料库与署名区分。关闭隐私模式、清除站点数据或切换端口前下载草稿。数据库备份不含这些草稿。
+- 选一章，在正文光标处插入 `[证据 #1]` 一类的标记。送审前确认所引证据已核验并挂在本章。再修改时，旧批准不计入新提交。
+- 本机模式提交审核在同一事务内创建本地分支、正文提交、审稿单和重试回执。请求失败时原草稿保留。已送审的保存位置是本地项目。
+- 审核人点击「审核通过」后才可合入。审核页只为本工作台发起的单块正文提供简化界面。复杂冲突和多项变更使用维护工具。
+- 当前团队稿与按提交编号导出的正文不包含未合入草稿。旧版直接在主干建立的正文块可能没有引用指纹，交付前请额外核对。
+
+[界面与分工](product.md) · [数据保护、升级与回退](data-safety.md)
+
+## 本机论文与大纲
+
+[使用步骤、范围、缓存和配置](zotero-imrad.md)。Zotero 及核验接口只允许本机同源访问。前端使用工作台已有的 Flask 服务，PDF 复用项目随附的 PDF.js。
+
+| 方法 | 地址 | 约定 |
+| --- | --- | --- |
+| GET | `/api/zotero/collections`、`/api/zotero/items` | 本机个人库，后者接受 `q`、`collection` 和 `start` |
+| POST | `/api/zotero/select` | `key` 指定题录，可选 `attachment` 必须为该条目的 PDF。只向溯文本机库写入快照 |
+| GET | `/api/reading/<pid>` | IMRaD 及图注候选、建议、人工状态、字段版本和本机连接配置状态 |
+| GET | `/api/reading/<pid>/pdf` | 必须带 `X-ReviewGit-Preview: 1`，按已选条目验证索引并只读预览本机托管文件 |
+| POST | `/api/reading/<pid>` | 传 `slot, actor, quote, revision`。`action` 可取 `analyze, suggest, approve`。建议用 `note`，确认需 `claim`、`checked: true`。过期版本返回 409 |
+| POST / PUT | `/api/sections`、`/api/sections/<sid>` | 新建时传 `parent_id` 嵌套。段落 `plan` 含 `role, point, cases, assessment, bridge`。更新带 `previous` 和 `old_title` 防止覆盖 |
+
+团队动作 `section` 可添加层级和段落，`plan` 可比较后修订计划。没有案例的开篇、结尾允许个人表述单独送审，仍需同伴确认。出现引用标记时照常校验来源及指纹。
+
+## 团队同步接口
+
+[双人操作说明和实测边界](team-sync.md)。团队模式复用写作台，独立保存 `team_cache`。只有本机同源请求才能访问团队接口。下面的写操作均为 JSON 请求。凭据由用户在当前页面提供。
+
+| 方法 | URL | 作用 |
+| --- | --- | --- |
+| GET | `/api/team` | 只读本机连接和缓存，断网可读 |
+| GET | `/api/team/preview` | 预览本机标题、目录、已核验且已关联的证据和带引用的已合稿正文，返回内容指纹 |
+| POST | `/api/team/link` | 创建或加入。提交模式、地址、账号、署名、凭据、确认项及请求编号。非空初始化同时检查预览指纹 |
+| POST | `/api/team/sync` | 校验项目和账号绑定，取回更新。可附带一个送审、审核、合入、共享原句、新建章节或固定版本的操作 |
+| GET | `/api/team/export/<version>.md?project_id=…` | 从已同步的本机记录重放到目标版本，导出已合入正文和对应摘录 |
+
+`team_git.py` 用 [Dulwich](https://dulwich.readthedocs.io/en/stable/) 的智能 HTTP 客户端读取 `refs/heads/reviewgit-team-v1`。分支仅包含 `reviewgit.json`，内容为 `start` 和追加的 `events`。远端只允许 HTTPS 白名单域名。每次更新都以读取到的提交为父节点。在发送前比较远端引用，同时由服务端在更新引用时检查旧值。竞争时最多尝试写入三次，每次重新取回、检查本机历史前缀并应用用户操作。成功写入后回读，校验回执再更新缓存。客户端不会强推，也不借用本机的 Git 工作区。
+
+`team_model.py` 在团队内分配章节、证据、审稿单编号，按证据指纹、段落原值和审稿单签名逐步重放。不同段的合入互不阻断。同段有变化时，作者必须先对照当前正文，重新提交后旧批准失效。团队稿初始为 v1，每次正文合入递增。动态编号也计入登记、审核及证据等操作，独立于正文版本。
+
+应用的账号摘要和署名能约束正常客户端的操作，无法阻止有仓库写权限者直接构造历史。新设备没有旧副本可供比对。一旦发现不兼容的历史，保留缓存并由负责人核对仓库。未实现服务器签名、角色隔离或实时协同编辑。
+
+## 维护工具
+
+`/classic` 保留以下五个工具页。**文献 / 提取模板 / 提取与核验 / 综述框架 / 协作与版本**。
 
 1. 在「文献 / 提取模板 / 提取与核验 / 综述框架」准备文献、卡片和章节。
    「提取与核验」页提供状态统计徽章（点击即筛选）、搜索与多维度筛选、批量通过/驳回、字级修订 diff，以及键盘流：`j`/`k` 移动、`a` 通过、`r` 驳回、`e` 修订、`Enter` 保存、空格勾选。
@@ -63,7 +108,8 @@
 |---|---|---|
 | `card_attr` | `card_attr:12:claim` | 一个卡片核心字段值 |
 | `card_field` | `card_field:12:主要发现` | 一个模板字段值 |
-| `block` | `block:5` | 段落的 `section_id/ord/text` |
+| `block` | `block:5` | 段落的 `section_id/ord/text`，新写作台附加证据指纹 `proofs` |
+| `mount` | `mount:12:3` | 卡片 12 挂到章节 3 时为 `true`，移除时删除此单元 |
 | `sentence` | `sentence:9` | 预留的句子单元内容 |
 | `citation` | `citation:9` | 预留的引用绑定内容 |
 | `structure` | `structure:3` | 章节的 `title/parent_id/ord` |
@@ -91,7 +137,27 @@ Content-Type: application/json
 
 ## REST API
 
-### 内容与核验（兼容入口，直接作用于主干活动投影）
+### 章节写作与数据保护
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/api/workspace` | 返回项目标识、标题、本地主干版本、章节、正文块和以主干为目标的审稿单 |
+| PUT | `/api/workspace` | 用 `project_id` 和 `old_title` 校验后更新项目名，改名保留工作数据 |
+| GET | `/api/consistency` | 只读比对主干投影与工作表。返回 `ok`、`head` 和 `differences` |
+| POST | `/api/writing/submit` | 按旧正文版本和引用指纹送审。新请求返回 201，同一请求重放返回 200，同编号不同内容返回 409 |
+| GET | `/api/export/manuscript/<commit_id>.md` | 按指定主干快照导出有内容的章节及引文。拒绝未合入分支、空稿和失效引用 |
+
+`/api/writing/submit` 的请求字段如下。
+
+- `project_id`、`section_id`、`section_title` 从工作台响应获取。`author` 是当前署名。
+- `text` 为含出处的正文。`proofs` 使用卡片 ID 字符串作为键，值取自 `/api/cards` 中该卡的 `revision`。修改正文后需更新全部被引用的卡片状态。
+- 首次提交空章时，`block_key`、`old_hash`、`mr_id` 都传 `null`。正常编辑已有段落时填正文块标识与旧哈希。退回再提交沿用审稿单编号，使用对应 `preview.changes` 的 `unit_key` 与 `theirs_hash`。
+- `request_id` 按单次内容生成。重试须重发完全相同的数据。收到 409 时保留草稿并重新读取，不能直接用新哈希替换旧哈希。
+- 审核和合并接口可携带 `signature`。两个界面都传入已读预览签名，以防审核时稿件已更新。
+
+### 内容与核验
+
+提取、核验、章节与挂载接口在初始化历史后会同步追加主干提交。核验和挂载支持卡片 `revision`，章节改名支持 `old_title`，删除确认同时传 `old_title` 与排序后的 `card_ids`。新客户端应始终发送这些前置条件。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -175,15 +241,17 @@ Content-Type: application/json
 | 公开证据链演示 · 补证 / 审核 / PDF 原文回查 | ✅ 已实现（本地合成样本） |
 | 真实 LLM Provider（替换 `mock_extract()`） | ⏳ 未实现 |
 | PDF 解析与 CanonicalText 全文入库 | ⏳ 未实现 |
-| 句级引用绑定与孤儿论断检测 | ⏳ 未实现（`sentence` / `citation` 可版本化存储，但无编辑器） |
+| 正文出处与版本导出 | 已支持正文标记、证据版本校验及主干指定提交导出 |
+| 自动识别每句缺少哪些条件 | 尚未实现。正文的语义和证据强度仍需人工核查。 |
 | 用户、成员角色与服务端鉴权 | ⏳ 未实现 |
 | PostgreSQL / 多项目 / 多进程任务队列 | ⏳ 未实现（SQLite 适合当前本地单进程场景） |
-| 订阅监控 / 冲突仲裁 / 撤稿标记 / 历史版本导出 | ⏳ 未实现 |
+| 跨电脑分章送审与合入 | 已接入独立团队分支并通过本机模拟，真实托管平台待联调 |
+| 订阅监控 / 自动冲突仲裁 / 撤稿标记 | ⏳ 未实现 |
 
 ## 当前边界（重要）
 
 - 这是**本地、单项目、无认证**的协作内核。作者、审核人与操作人只是审计文本，**不代表安全身份验证**；尚未实现 PRD 中的用户与服务端授权，**不应直接暴露到不受信任的网络**。
-- 首次打开协作接口时，会以现有卡片和章节创建根提交。原有导入、提取、核验与框架接口是兼容入口，**直接作用于活动投影、不会自动生成提交**；建议先完成这些准备，后续版本化编辑再走 ChangeUnit 提交。
+- 首次访问协作接口时，用当前卡片、章节、挂载与正文生成根提交。之后工作表和对应提交在同一写事务中更新。题录、模板、项目名与浏览器草稿各自保存，不在正文快照中。旧库如有差异，先阅读[处理指南](data-safety.md)。
 - 删除活动投影里的行不会破坏历史：不可变提交与标签仍可恢复内容。
 - `merge_policy` 的完整项目设置页尚未实现；当前 MR 默认最少 1 个批准，可创建时指定更高门槛。
 - **Token 赞助与模型接入是两件事**：本项目获得 Token 赞助，但当前仍是 Mock 规则抽取，未接入真实 LLM。
@@ -191,7 +259,7 @@ Content-Type: application/json
 ## 测试与持续集成
 
 ```bash
-# 30 项测试：29 项 Flask + SQLite 隔离回归，1 项真实进程 / HTTP 冒烟
+# Flask、SQLite、HTTP、离线恢复与分发回归
 python -m unittest discover -s web/tests -v
 ```
 
@@ -203,7 +271,7 @@ GitHub Actions 在推送和 PR 上运行 Tests，Pylint 在推送时运行。
 
 | 工作流 | 内容 |
 |---|---|
-| Tests | Python 3.10 / 3.12，运行全部 30 项测试（含真实进程 HTTP 冒烟） |
+| Tests | Python 3.10 / 3.12，运行 Python 回归测试，含真实进程 HTTP 冒烟和完整分发检查 |
 | Pylint | Python 3.10 / 3.11 / 3.12，`.pylintrc` 只保留 E / W 级问题，风格项交给代码评审 |
 
 > 测试**没有**调用真实 LLM，不等于模型输出质量或账号连通性验收；HTTP 页面可达也不等于完成了人工视觉或浏览器兼容性验收。
@@ -219,8 +287,11 @@ reviewgit/
 ├── LICENSE                          # MIT
 ├── .pylintrc                        # CI 静态检查配置
 ├── .github/workflows/pylint.yml     # CI：静态检查
-├── .github/workflows/tests.yml      # CI：30 项测试（含 HTTP 冒烟）
+├── .github/workflows/tests.yml      # CI 回归及 HTTP 冒烟
 ├── references/
+│   ├── README.md / index.html       # 案例索引与离线图册
+│   ├── catalog.json / comparison.md # 版本清单与横向比较
+│   ├── evidence/ / workflow/        # 四个案例
 │   ├── extraction-template.md       # 统一提取模板
 │   ├── evidence-card-spec.md        # 证据卡片与逐字摘录规范
 │   ├── git-workflow.md              # 提交 / 审核 / 合并约定
@@ -241,8 +312,13 @@ reviewgit/
     ├── seed.py                      # 聚酰亚胺建模演示语料
     ├── requirements.txt             # flask>=3.0
     ├── evidence_demo/               # 合成样本与证据链演示
-    ├── templates/index.html         # 五个标签页的原生 HTML/JS 界面
+    ├── writing.py                  # 工作台、送审、按版本导出
+    ├── reconcile.py                # 离线差异检查
+    ├── static/                     # 写作台 CSS 和 JavaScript
+    ├── templates/workbench.html     # 写作台
+    ├── templates/index.html         # 维护工具
     ├── tests/
+    │   ├── workbench.test.cjs        # 真实服务与 DOM 联调
     │   ├── test_collaboration.py     # Flask + SQLite 隔离回归
     │   └── test_http_smoke.py        # 真实进程与 HTTP 流程
     └── reviewgit.db                 # 运行时自动生成，不进版本库与分发包
@@ -270,7 +346,7 @@ python scripts/package.py --output-dir path/to/distribution
 | 想换一个独立的数据库 | 启动前将 `REVIEWGIT_DB` 设为所选的数据库路径；启动器与 `seed.py` 会用同一路径 |
 | 「协作与版本」里没有分支 | 协作表在**首次访问协作接口时**创建，并以现有卡片与章节引导 `main` 根提交 |
 | 提取结果像是"复制了摘要句子" | 这是设计使然：Mock 提取器只从原文取逐字句子，用来验证摘录闸门；真实 LLM 尚未接入 |
-| 演示数据被我改乱了 | 用 `python scripts/launch.py --seed` 重建（会清空该数据库）；也可在「协作与版本 → 维护与诊断」里下载/恢复备份 |
+| 演示数据被我改乱了 | 用 `REVIEWGIT_DB` 指向新路径，再执行 `python scripts/launch.py --seed`。已存在的文件会保留，命令会停止。 |
 | 想确认库结构或数据是否正常 | 「协作与版本 → 维护与诊断 → 运行自检」，或直接访问 `GET /api/health` |
 | 窄屏（手机）布局错乱 | 已在 375px 宽度下验证；若自定了 CSS，注意给 flex 子项留 `min-width:0` |
 | 本机访问 | 使用默认的 `127.0.0.1` 回环地址。 |

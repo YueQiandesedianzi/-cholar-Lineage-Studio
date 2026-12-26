@@ -1,18 +1,46 @@
-# ReviewGit（溯文） · 协作综述工作台
+# 溯文 ReviewGit｜从 Zotero 读论文，按段落一起写综述
 
 [![Tests](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml)
 [![Pylint](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**把综述里的论断连回 PDF 原句，并记录谁核验、何时合并、哪个版本采用了这条证据。**
+**溯文帮助课题组把分头写的章节合成一份可核对的综述。** 在本机 Zotero 选论文，对照原文和图注核验 IMRaD 分析。把不同论文的发现组织成一段观点，在全文旁写作、评论和审核。
 
-[快速开始](#快速开始) · [架构与角色界面](#架构与角色界面) · [走一遍证据链](#走一遍证据链) · [完整工作台](#完整工作台) · [在 DSH 中打开](#在-dsh-中打开) · [数据与分发](#数据与分发) · [常见问题](#常见问题)
+[快速开始](#快速开始) · [Zotero、IMRaD 和 DSH 设置](docs/zotero-imrad.md) · [两台电脑协作](docs/team-sync.md) · [项目整体介绍](docs/product.md) · [开源案例库](references/README.md) · [横向比较](references/comparison.md) · [数据保护与升级](docs/data-safety.md) · [接口与开发](docs/workbench-reference.md)
 
-![合成演示的项目总览，选中拉伸强度后显示缺少的实验条件和已绑定原文](docs/assets/evidence-overview.webp)
+[![选择段落，区分作者观点、两篇研究的转述和评价](docs/assets/imrad-outline.png)](docs/zotero-imrad.md)
+
+*浏览器实拍，使用合成论文和模拟服务。* [从 Zotero 选文](docs/assets/imrad-library.png) · [并排核验](docs/assets/imrad-reader.png) · [查看 PDF 原图](docs/assets/imrad-figure.png) · [按段落查分工](docs/assets/imrad-versions.png)
+
+## 一句话怎样进入团队稿
+
+作者写下“处理组的拉伸强度为 8.4 MPa，对照组为 6.0 MPa”。审核人回查报告，发现这组数字是在 23 °C 下测得的，便留下“请补测试温度”的意见。作者补上条件，再次送审。审核通过并合入后，导出的 Markdown 同时保留这句话、证据编号和摘录。
+
+这组数值仅用于演示。是否缺少实验条件由审核人判断。实际工作台可以在本机打开 Zotero 托管的 PDF。独立的模拟练习不会改变工作项目。
+
+| 我现在要做什么 | 入口 | 完成后得到什么 |
+| --- | --- | --- |
+| 接着上一次的工作 | 项目首页 | 一项下一步操作、个人草稿和项目进度 |
+| 写一句有依据的结论 | 全文写作 | 带证据编号的草稿，送审后生成审稿单 |
+| 按固定模板阅读 | 文献库 → IMRaD 模板 → 原文核验 | 高亮原句、可修改的分析、图注、建议和人工确认 |
+| 把多篇文章串成段落 | 写作大纲 | 章和小节下的开篇、论证段、小结及对应引用 |
+| 核对这一版是否可以采用 | 审核 | 带理由的退回或批准，合入后生成新主干版本 |
+| 留意见，暂不做决定 | 审核 → 讨论 | 与这一版送审稿绑定的评论 |
+| 查谁在何时改了什么 | 全文写作 → 记录、贡献 | 分章时间线、增删对比和按作者统计的改动量 |
+| 取回会上讨论的那一版 | 协作与版本 | 指定版本正文、当前证据表或数据库备份 |
+| 两台电脑各写一章 | 团队同步 | 创建或加入私有项目，互审合稿并取回同一版 |
+
+## 两台电脑怎样拿到同一份稿件
+
+1. 负责人在云效 Codeup 或 Gitee 准备私有仓库，邀请同伴并授予读写权限。在溯文打开「团队同步 → 创建团队」。默认创建空白项目，也可以预览并选择本机已核对的内容。
+2. 同伴点「加入团队」，粘贴同一 HTTPS 地址。每人用自己的仓库账号、凭据和不同署名。两台电脑各有一份本机资料库，日常操作无需安装或学习 Git。
+3. 各写一章，插入出处后提交审核。同伴点「同步更新」取回审稿单，可评论、退回或通过。确认合入后，两边同步并在「协作与版本」下载同一版本。
+
+[查看双人试写、断网重试和冲突处理](docs/team-sync.md) · [团队连接](docs/assets/team-sync.png) · [对照原句审核](docs/assets/workspace-review.png) · [合入两章后的正文](docs/assets/team-version.png)
 
 ## 快速开始
 
-安装 Python 3.10 或更新版本。从源码开始时，克隆仓库并进入项目目录。已有仓库副本可以直接从安装依赖开始。
+使用 Python 3.10 或更新版本。可直接下载并解压源码 ZIP，在该目录打开终端，从第三行开始。**第一次升级已有项目，请先[备份并在副本上验证](docs/data-safety.md)**。新版本会把旧库升级至 v2。
 
 ```bash
 git clone https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio.git
@@ -21,22 +49,46 @@ python -m pip install -r web/requirements.txt
 python scripts/launch.py
 ```
 
-终端显示 ReviewGit 已启动后，保持终端运行，再选择一个入口。首次启动会初始化本地 SQLite 并载入工作台的演示数据。
+团队请一起升级到同一版本。旧客户端可能无法正确还原小节和段落计划。
 
-| 入口 | 用来做什么 |
+保持终端运行，打开[本地写作台](http://127.0.0.1:5000/)。默认路径不存在时会载入聚酰亚胺示例。要写自己的综述，请为它单独选择新路径。以下命令适用于 Bash，已有路径会打开原项目。
+
+```bash
+REVIEWGIT_DB=./web/my-review.sqlite3 python scripts/launch.py --empty --port 5001
+```
+
+要使用本机文献，打开 Zotero 桌面版，在「设置 → 高级」允许本机应用与 Zotero 通信。在「文献库」选择论文。分析服务可选，详见[只读接入、核验和 DSH 配置](docs/zotero-imrad.md)。
+
+在 [5001 端口](http://127.0.0.1:5001/) 设置项目名称和署名。「--empty」仍保留基础目录和通用模板。演示初始化参数 `--seed` 遇到现有文件会停止。
+
+| 第一次想体验的内容 | 入口与操作 |
 | --- | --- |
-| [证据链演示](http://127.0.0.1:5000/demo/#overview) | 用三篇合成报告体验逐项补证、审核合并和原文回查。 |
-| [完整工作台](http://127.0.0.1:5000/) | 导入题录、管理证据卡片与综述章节、做分支审核并导出。 |
+| 一次真实写作交接 | [项目首页](http://127.0.0.1:5000/) → 署名 → 在示例库打开引言 → 写正文 → 插入出处 → 提交审核。换用另一位署名，在审核页核对原文、退回或批准。 |
+| 示例 PDF 中找不到某项条件怎么办 | [试用合成示例](http://127.0.0.1:5000/demo/#overview) → 打开拉伸强度待办，在表格中补上测试温度。 |
+| 批量入库、冲突处理和恢复 | [维护工具](http://127.0.0.1:5000/classic) 保留原有五个工具页，顶部可以返回写作台。 |
 
-两个入口可在页面顶部切换。演示使用内置的合成 PDF，完整工作台通过题录和文本摘录管理文献。
+**运行边界**　每个本机库可连接一个团队。团队模式异步交接，草稿仍在当前浏览器，论文全文保留在本机。仓库控制读写权限，溯文的署名和审批规则适合可信团队，未提供服务端角色授权或实时共编。仅在本机运行，请勿用同步盘同时读写 SQLite。已通过本机双实例与临时 Git 服务模拟，真实 Codeup、Gitee 的账号和网络联调仍待验证。
 
-## 架构与角色界面
+## 快速查阅开源案例
+
+| 设计问题 | 案例 | 代码阅读方向 |
+| --- | --- | --- |
+| 写完后交给谁 | [Decap CMS](references/workflow/decap-cms/README.md) | 内容工作流、状态卡片与异步发布 |
+| 如何回到原句 | [Zotero Reader](references/evidence/zotero-reader/README.md) | 批注选择及侧栏定位 |
+| 怎样减少误核 | [ASReview LAB](references/evidence/asreview/README.md) | 逐条决策及修改判断 |
+| 退回后怎样复审 | [Fidus Writer](references/workflow/fidus-writer/README.md) | 接受或拒绝指定修订 |
+
+[浏览完整索引](references/README.md) · [比较四种交互](references/comparison.md) · [离线案例图册](references/index.html) · [来源清单](references/catalog.json)
+
+## 合成 PDF 示例
 
 浏览器和 DSH 从同一个本地服务进入项目。章节成员补齐证据后提交，审核人对照原文逐项核验，负责人合并并生成可回查的版本。下图是 3.2.1 合成演示的三个角色界面，点击可查看原图。
 
 [![ReviewGit 架构与角色界面实拍，展示章节成员补证、审核人逐项核验和负责人确认合并](docs/assets/reviewgit-architecture-roles.svg)](docs/assets/reviewgit-architecture-roles.svg)
 
-## 走一遍证据链
+![合成示例中的补证任务](docs/assets/evidence-overview.webp)
+
+### 走一遍证据链
 
 3.2.1 示例有三条论断，分别对应拉伸强度、强度保持率和转变温度。以「拉伸强度」为例，在页面右上角选择「章节成员」，然后从「我的工作」打开相应的补证待办。项目总览会展开对应论断，显示证据缺项和下一步操作。
 
@@ -67,14 +119,16 @@ python scripts/launch.py
 ## 在 DSH 中打开
 
 1. 打开 DeepSeek Harness，在「插件」页添加并启用此仓库中的 [`dsh-plugin/`](dsh-plugin) 本地包。
-2. 在仓库根目录启动 ReviewGit，然后在 DSH 会话点击「打开 ReviewGit」。入口会检查本机服务，打开项目总览或复用已经打开的标签。
+2. 在仓库根目录启动 ReviewGit，然后在 DSH 会话点击「打开 ReviewGit」。入口会检查本机服务，打开「项目首页」或复用已经打开的标签。
 3. 如果服务已停止，按提示在仓库根目录执行启动命令，再点击「重新检查并打开」。已加载失败的原标签会重新打开。
 
-ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，可运行 `python scripts/launch.py --port 8000`。浏览器改用 [8000 端口的演示入口](http://127.0.0.1:8000/demo/#overview)。使用 DSH 时，请在启动 DSH 的环境里把 `REVIEWGIT_DSH_PORT` 设为相同端口，随后重新启动 DSH 使设置生效。
+ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，可运行 `python scripts/launch.py --port 8000`。浏览器改用 [8000 端口的写作台](http://127.0.0.1:8000/)。使用 DSH 时，请在启动 DSH 的环境里把 `REVIEWGIT_DSH_PORT` 设为相同端口，随后重新启动 DSH 使设置生效。
 
-## 完整工作台
+插件也可在本机提供按原句调用模型的接口。按[配置说明](docs/zotero-imrad.md#四选择是否配置-dsh)设置提供方、模型和本机连接密钥。默认不开启模型请求。
 
-从「文献」开始准备资料，做完「提取与核验」后把证据卡片挂到「综述框架」。需要多人分工或保留修订过程时，使用「协作与版本」。
+## 维护工具
+
+旧项目的批量导入、自定义模板、冲突处理和恢复保留在[维护工具](http://127.0.0.1:5000/classic)。日常写作使用工作台的「文献库」和「写作大纲」。
 
 | 页面 | 常用操作 |
 | --- | --- |
@@ -88,7 +142,7 @@ ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，
 
 ## 数据与分发
 
-公开演示的稿件、数值和 PDF 均由仓库内的合成示例生成，逐篇提取也在本机完成。完整工作台可按需开启 DOI 联网补全。演示角色用于流程切换，完整工作台填写的姓名用于审计记录。服务默认监听本机，适合可信本地环境。
+公开演示的稿件、数值和 PDF 均由仓库内的合成示例生成，逐篇提取也在本机完成。写作台可按需开启 DOI 联网补全。演示角色用于流程切换，写作台填写的姓名用于审计记录。服务默认监听本机，适合可信本地环境。
 
 | 需求 | 操作 |
 | --- | --- |
@@ -99,7 +153,7 @@ ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，
 在 Windows PowerShell 中，可用以下命令打开独立的试用库。
 
 ```powershell
-$env:REVIEWGIT_DB = ".\reviewgit-demo.sqlite3"
+$env:REVIEWGIT_DB = ".\web\reviewgit-demo.sqlite3"
 python scripts/launch.py
 ```
 
@@ -114,15 +168,23 @@ python scripts/launch.py
 | 「通过整批审核」不可用 | 回看三条论断各自的「逐项核验」，补齐所有缺证项，并以审核人身份逐条确认。 |
 | 想重新体验一份干净的演示 | 用 `REVIEWGIT_DB` 指向一个新的数据库文件，再启动。现有试用进度可从原数据库继续查看。 |
 
+[数据保护与旧库升级指南](docs/data-safety.md) 给出了工作数据与历史不一致时的比对方法。
+
 需要检查数据库状态时，在「协作与版本 → 维护与诊断」点击「运行自检」。页面会汇报数据库结构版本、数据计数和摘录校验结果。
 
 ## 开发验证
 
 ```bash
 python -m unittest discover -s web/tests -v
+python scripts/package.py
 ```
 
-测试覆盖逐项补证、单篇重试、审批和版本回查、核心协作 API 与真实 HTTP 启动。测试使用临时 SQLite，以便隔离已有项目数据。
+界面回归测试需要 Node.js 22 或更新版本和 jsdom，仅测试时安装。测试使用临时库和独立端口，覆盖正文插入出处、恢复浏览器草稿、送审响应丢失、重试、退回、复审、合入及导出。
+
+```bash
+npm install --no-save --package-lock=false jsdom@26.1.0
+node --test web/tests/workbench.test.cjs dsh-plugin/analysis.test.mjs
+```
 
 项目采用 MIT 许可证，内置 PDF.js 查看器采用 Apache-2.0。 [MIT](LICENSE) · [PDF.js 许可证](web/evidence_demo/static/vendor/LICENSE)
 
