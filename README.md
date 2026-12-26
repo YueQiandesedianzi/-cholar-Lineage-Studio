@@ -35,7 +35,7 @@
 2. 同伴点「加入团队」，粘贴同一 HTTPS 地址。每人用自己的仓库账号、凭据和不同署名。两台电脑各有一份本机资料库，日常操作无需安装或学习 Git。
 3. 各写一章，插入出处后提交审核。同伴点「同步更新」取回审稿单，可评论、退回或通过。确认合入后，两边同步并在「版本与导出」下载同一版本。
 
-[查看双人试写、断网重试和冲突处理](docs/team-sync.md) · [团队连接](docs/assets/team-sync.png) · [对照原句审核](docs/assets/team-review.png) · [合入两章后的正文](docs/assets/team-version.png)
+[查看双人试写、断网重试和冲突处理](docs/team-sync.md) · [团队连接](docs/assets/team-sync.png) · [对照原句审核](docs/assets/workspace-review.png) · [合入两章后的正文](docs/assets/team-version.png)
 
 ## 快速开始
 

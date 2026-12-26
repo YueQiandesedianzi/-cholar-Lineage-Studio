@@ -18,7 +18,7 @@ PACKAGE_FILES = (
     "assets/review-outline-template.md", "assets/reviewgit-structure.png",
     "docs/team-sync.md", "docs/assets/team-sync.png", "docs/assets/team-review.png",
     "docs/assets/team-version.png", "docs/product.md", "docs/assets/workspace-home.png", "docs/assets/workspace-write.png",
-    "docs/assets/workspace-review.png",
+    "docs/assets/workspace-review.png", "docs/assets/workspace-history.png", "docs/assets/workspace-ranking.png",
     "docs/data-safety.md", "docs/workbench-reference.md", "docs/assets/evidence-overview.webp", "docs/assets/evidence-pdf.webp",
     "docs/assets/reviewgit-architecture-roles.svg",
     "dsh-plugin/client.js", "dsh-plugin/cordis.patch.yml", "dsh-plugin/index.js", "dsh-plugin/package.json",
