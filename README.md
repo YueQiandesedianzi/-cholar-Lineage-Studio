@@ -1,18 +1,34 @@
-# ReviewGit（溯文） · 协作综述工作台
+# 溯文 ReviewGit｜分章写综述，逐句核对证据
 
 [![Tests](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml)
 [![Pylint](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**把综述里的论断连回 PDF 原句，并记录谁核验、何时合并、哪个版本采用了这条证据。**
+**溯文帮助课题组把分头写的章节合成一份可核对的综述。** 作者在正文旁找到原句，审核人对照证据指出需要修改的地方，主编合稿后可以按版本取回正文和引用。
 
-[快速开始](#快速开始) · [架构与角色界面](#架构与角色界面) · [走一遍证据链](#走一遍证据链) · [完整工作台](#完整工作台) · [在 DSH 中打开](#在-dsh-中打开) · [数据与分发](#数据与分发) · [常见问题](#常见问题)
+[快速开始](#快速开始) · [项目整体介绍](docs/product.md) · [开源案例库](references/README.md) · [横向比较](references/comparison.md) · [数据保护与升级](docs/data-safety.md) · [接口与开发](docs/workbench-reference.md)
 
-![合成演示的项目总览，选中拉伸强度后显示缺少的实验条件和已绑定原文](docs/assets/evidence-overview.webp)
+[![章节写作工作台。左侧选择任务，中间编辑段落，右侧核对原文并插入出处。](docs/assets/workspace-write.png)](docs/assets/workspace-write.png)
+
+*界面预览使用合成材料示例，按工作台页面静态渲染。查看[我的任务](docs/assets/workspace-home.png)和[审核页](docs/assets/workspace-review.png)。*
+
+## 一句话怎样进入团队稿
+
+作者写下“处理组的拉伸强度为 8.4 MPa，对照组为 6.0 MPa”。审核人回查报告，发现这组数字是在 23 °C 下测得的，便留下“请补测试温度”的意见。作者补上条件，再次送审。审核通过并合入后，导出的 Markdown 同时保留这句话、证据编号和摘录。
+
+这组数值仅用于演示。是否缺少实验条件由审核人判断。正式工作台处理导入的文本，内置 PDF 回查练习在独立的示例页面运行。
+
+| 我现在要做什么 | 入口 | 完成后得到什么 |
+| --- | --- | --- |
+| 接着上一次的工作 | 我的任务 | 一项下一步操作、个人草稿和项目进度 |
+| 写一句有依据的结论 | 章节写作 | 带证据编号的草稿，送审后生成审稿单 |
+| 确认证据来自哪里 | 文献与证据 | 可回查原句、核验决定和章节关联 |
+| 核对这一版是否可以采用 | 审核 | 带理由的退回或批准，合入后生成新主干版本 |
+| 取回会上讨论的那一版 | 版本与导出 | 指定版本正文、当前证据表或数据库备份 |
 
 ## 快速开始
 
-安装 Python 3.10 或更新版本。从源码开始时，克隆仓库并进入项目目录。已有仓库副本可以直接从安装依赖开始。
+使用 Python 3.10 或更新版本。已有仓库副本可跳过前两行。**第一次升级已有项目，请先[备份并在副本上验证](docs/data-safety.md)**。新版本会把旧库升级至 v2。
 
 ```bash
 git clone https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio.git
@@ -21,22 +37,42 @@ python -m pip install -r web/requirements.txt
 python scripts/launch.py
 ```
 
-终端显示 ReviewGit 已启动后，保持终端运行，再选择一个入口。首次启动会初始化本地 SQLite 并载入工作台的演示数据。
+保持终端运行，打开[本地写作台](http://127.0.0.1:5000/)。默认路径不存在时会载入聚酰亚胺示例。要写自己的综述，请为它单独选择新路径。以下命令适用于 Bash，已有路径会打开原项目。
 
-| 入口 | 用来做什么 |
+```bash
+REVIEWGIT_DB=./web/my-review.sqlite3 python scripts/launch.py --empty --port 5001
+```
+
+在 [5001 端口](http://127.0.0.1:5001/) 设置项目名称和署名。「--empty」仍保留基础目录和通用模板。演示初始化参数 `--seed` 遇到现有文件会停止。
+
+| 第一次想体验的内容 | 入口与操作 |
 | --- | --- |
-| [证据链演示](http://127.0.0.1:5000/demo/#overview) | 用三篇合成报告体验逐项补证、审核合并和原文回查。 |
-| [完整工作台](http://127.0.0.1:5000/) | 导入题录、管理证据卡片与综述章节、做分支审核并导出。 |
+| 一次真实写作交接 | [我的任务](http://127.0.0.1:5000/) → 署名 → 在示例库打开引言 → 写正文 → 插入出处 → 提交审核。换用另一位署名，在审核页核对原文、退回或批准。 |
+| 示例 PDF 中找不到某项条件怎么办 | [试用合成示例](http://127.0.0.1:5000/demo/#overview) → 打开拉伸强度待办，在表格中补上测试温度。 |
+| 批量入库、冲突处理和恢复 | [高级工具](http://127.0.0.1:5000/classic) 保留原有五个工具页，顶部可以返回写作台。 |
 
-两个入口可在页面顶部切换。演示使用内置的合成 PDF，完整工作台通过题录和文本摘录管理文献。
+**运行边界**　一次服务连接一个本地 SQLite 库。浏览器草稿、项目中已送审的稿件、已合入的团队稿分开保存。署名仅用于记录。当前没有账号鉴权、远端 Git 同步或实时共编。只在可信的本机环境运行。不要让两台电脑同时读写同步盘里的数据库。
 
-## 架构与角色界面
+## 快速查阅开源案例
+
+| 设计问题 | 案例 | 代码阅读方向 |
+| --- | --- | --- |
+| 写完后交给谁 | [Decap CMS](references/workflow/decap-cms/README.md) | 内容工作流、状态卡片与异步发布 |
+| 如何回到原句 | [Zotero Reader](references/evidence/zotero-reader/README.md) | 批注选择及侧栏定位 |
+| 怎样减少误核 | [ASReview LAB](references/evidence/asreview/README.md) | 逐条决策及修改判断 |
+| 退回后怎样复审 | [Fidus Writer](references/workflow/fidus-writer/README.md) | 接受或拒绝指定修订 |
+
+[浏览完整索引](references/README.md) · [比较四种交互](references/comparison.md) · [离线案例图册](references/index.html) · [来源清单](references/catalog.json)
+
+## 合成 PDF 示例
 
 浏览器和 DSH 从同一个本地服务进入项目。章节成员补齐证据后提交，审核人对照原文逐项核验，负责人合并并生成可回查的版本。下图是 3.2.1 合成演示的三个角色界面，点击可查看原图。
 
 [![ReviewGit 架构与角色界面实拍，展示章节成员补证、审核人逐项核验和负责人确认合并](docs/assets/reviewgit-architecture-roles.svg)](docs/assets/reviewgit-architecture-roles.svg)
 
-## 走一遍证据链
+![合成示例中的补证任务](docs/assets/evidence-overview.webp)
+
+### 走一遍证据链
 
 3.2.1 示例有三条论断，分别对应拉伸强度、强度保持率和转变温度。以「拉伸强度」为例，在页面右上角选择「章节成员」，然后从「我的工作」打开相应的补证待办。项目总览会展开对应论断，显示证据缺项和下一步操作。
 
@@ -67,14 +103,14 @@ python scripts/launch.py
 ## 在 DSH 中打开
 
 1. 打开 DeepSeek Harness，在「插件」页添加并启用此仓库中的 [`dsh-plugin/`](dsh-plugin) 本地包。
-2. 在仓库根目录启动 ReviewGit，然后在 DSH 会话点击「打开 ReviewGit」。入口会检查本机服务，打开项目总览或复用已经打开的标签。
+2. 在仓库根目录启动 ReviewGit，然后在 DSH 会话点击「打开 ReviewGit」。入口会检查本机服务，打开「我的任务」或复用已经打开的标签。
 3. 如果服务已停止，按提示在仓库根目录执行启动命令，再点击「重新检查并打开」。已加载失败的原标签会重新打开。
 
-ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，可运行 `python scripts/launch.py --port 8000`。浏览器改用 [8000 端口的演示入口](http://127.0.0.1:8000/demo/#overview)。使用 DSH 时，请在启动 DSH 的环境里把 `REVIEWGIT_DSH_PORT` 设为相同端口，随后重新启动 DSH 使设置生效。
+ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，可运行 `python scripts/launch.py --port 8000`。浏览器改用 [8000 端口的写作台](http://127.0.0.1:8000/)。使用 DSH 时，请在启动 DSH 的环境里把 `REVIEWGIT_DSH_PORT` 设为相同端口，随后重新启动 DSH 使设置生效。
 
-## 完整工作台
+## 高级工具
 
-从「文献」开始准备资料，做完「提取与核验」后把证据卡片挂到「综述框架」。需要多人分工或保留修订过程时，使用「协作与版本」。
+打开右上角的[高级工具](http://127.0.0.1:5000/classic)，从「文献」开始准备资料，做完「提取与核验」后把证据卡片挂到「综述框架」。需要多人分工或保留修订过程时，使用「协作与版本」。
 
 | 页面 | 常用操作 |
 | --- | --- |
@@ -88,7 +124,7 @@ ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，
 
 ## 数据与分发
 
-公开演示的稿件、数值和 PDF 均由仓库内的合成示例生成，逐篇提取也在本机完成。完整工作台可按需开启 DOI 联网补全。演示角色用于流程切换，完整工作台填写的姓名用于审计记录。服务默认监听本机，适合可信本地环境。
+公开演示的稿件、数值和 PDF 均由仓库内的合成示例生成，逐篇提取也在本机完成。写作台可按需开启 DOI 联网补全。演示角色用于流程切换，写作台填写的姓名用于审计记录。服务默认监听本机，适合可信本地环境。
 
 | 需求 | 操作 |
 | --- | --- |
@@ -99,7 +135,7 @@ ReviewGit 与 DSH 入口默认使用 `5000` 端口。如果该端口被占用，
 在 Windows PowerShell 中，可用以下命令打开独立的试用库。
 
 ```powershell
-$env:REVIEWGIT_DB = ".\reviewgit-demo.sqlite3"
+$env:REVIEWGIT_DB = ".\web\reviewgit-demo.sqlite3"
 python scripts/launch.py
 ```
 
@@ -114,15 +150,23 @@ python scripts/launch.py
 | 「通过整批审核」不可用 | 回看三条论断各自的「逐项核验」，补齐所有缺证项，并以审核人身份逐条确认。 |
 | 想重新体验一份干净的演示 | 用 `REVIEWGIT_DB` 指向一个新的数据库文件，再启动。现有试用进度可从原数据库继续查看。 |
 
+[数据保护与旧库升级指南](docs/data-safety.md) 给出了工作数据与历史不一致时的比对方法。
+
 需要检查数据库状态时，在「协作与版本 → 维护与诊断」点击「运行自检」。页面会汇报数据库结构版本、数据计数和摘录校验结果。
 
 ## 开发验证
 
 ```bash
 python -m unittest discover -s web/tests -v
+python scripts/package.py
 ```
 
-测试覆盖逐项补证、单篇重试、审批和版本回查、核心协作 API 与真实 HTTP 启动。测试使用临时 SQLite，以便隔离已有项目数据。
+界面回归测试需要 Node.js 22 或更新版本和 jsdom，仅测试时安装。测试使用临时库和独立端口，覆盖正文插入出处、恢复浏览器草稿、送审响应丢失、重试、退回、复审、合入及导出。
+
+```bash
+npm install --no-save --package-lock=false jsdom@26.1.0
+node --test web/tests/workbench.test.cjs
+```
 
 项目采用 MIT 许可证，内置 PDF.js 查看器采用 Apache-2.0。 [MIT](LICENSE) · [PDF.js 许可证](web/evidence_demo/static/vendor/LICENSE)
 
