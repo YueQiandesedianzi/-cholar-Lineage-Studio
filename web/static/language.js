@@ -84,7 +84,7 @@ function openSentenceReview(text, writing) {
       ${r.warnings.map(note).join('')}
       <div><b>句子作用</b><div class="roleList">${choices.map((role) => `<button data-role="${role}" aria-pressed="${r.roles.includes(role)}">${role}</button>`).join('')}</div></div>
       <div class="fieldPair">
-      ${field('表述归属', 'voice', ['文献转述', '多篇综合', '作者判断', '转述与判断', '行文组织', '待核对'])}
+      ${field('表述归属', 'voice', ['本文陈述', '文献转述', '多篇综合', '作者判断', '转述与判断', '行文组织', '待核对'])}
       ${field('句法结构', 'structure', ['单主干', '主从复句', '并列分句', '混合复句', '分句待核对'])}
       </div>
       <div class="frame">参考句式　${esc(r.frame)}</div>

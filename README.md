@@ -57,6 +57,8 @@ python scripts/launch.py --empty --port 5001
 
 [查看阅读模板、术语库和逐句检查](docs/reading-and-language.md) · [图解从一篇论文到一个段落](docs/zotero-imrad.md) · [独立的合成 PDF 练习](docs/workbench-reference.md#合成-pdf-示例)
 
+要检验这些提示是否可靠，可以在「维护工具 → 论文盲标与仲裁」独立标注真实论文。[标注手册与 30 篇原文目录](docs/blind-review.md) · [首轮试测结果（盲标完成后再看）](docs/reading-pilot.md)
+
 ## 两台电脑如何合稿
 
 负责人在云效 Codeup 或 Gitee 建私有仓库并邀请同伴。在「团队同步」中，一人创建团队，另一人用同一 HTTPS 地址和自己的账号加入。两人用同一版溯文，各写一章，点「同步更新」取回对方的送审稿，互审后合入。日常操作无需使用 Git 命令。
