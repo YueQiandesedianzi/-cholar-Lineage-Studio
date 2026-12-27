@@ -121,7 +121,7 @@
       '',
     );
     const nested =
-      /如果|若|只要|尽管|虽然|由于|因为|条件下|发现[，,]|表明[，,]|认为[，,]|\b(?:if|unless|although|because|which|that|when)\b/i.test(
+      /如果|若|只要|尽管|虽然|由于|因为|发现[，,]|表明[，,]|认为[，,]|\b(?:if|unless|although|because|which|that|when)\b/i.test(
         s,
       );
     const parallel = /[；;]|[，,]\s*(?:而|但|且|并|同时|也|另)|\b(?:whereas|but)\b/i.test(s);
@@ -231,13 +231,24 @@
     return notes;
   }
 
+  function detectRoles(plain) {
+    // A roadmap can name results, mechanisms or comparisons without asserting any of them.
+    // Only narrow an unambiguous single-clause preview; preserve claims after a contrast.
+    const preview =
+      /^(?:下文|下一节|本节|接下来|下节|下章|以下)(?:中)?[，,]?\s*(?:我们)?(?:将|会)?(?:进一步)?(?:介绍|讨论|对比|比较|分析|回顾|概述|总结|说明|阐述)|^(?:in (?:this|the next) section[ ,]+we|we (?:will|now|next))\s+(?:discuss|review|compare|summarize|describe|examine)\b/i;
+    const extra =
+      /[；;：:]|[，,]\s*(?:但|而|并|其|然而|but|whereas)|表明|显示|发现|提示|导致|(?:高于|低于|优于)|\d\s*(?:%|％|MPa)|\b(?:shows?|found|higher|lower|suggests?|that)\b/i;
+    if (preview.test(plain) && !extra.test(plain)) return ['过渡'];
+    return functions.filter(([, re]) => re.test(plain)).map(([key]) => key);
+  }
+
   function inspectSentences(text) {
     const recent = [];
     let end = 0;
     return split(text).map((span) => {
       if (/[\r\n]/.test(text.slice(end, span.start))) recent.length = 0;
       const plain = span.text.replace(citation, ' ');
-      const roles = functions.filter(([, re]) => re.test(plain)).map(([key]) => key);
+      const roles = detectRoles(plain);
       if (!roles.length) roles.push('未知');
       const previous = recent[recent.length - 1];
       const warnings = review(span.text, previous, [...recent, span.text].join(' '));

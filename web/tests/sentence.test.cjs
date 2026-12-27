@@ -91,3 +91,13 @@ test('flag unsupported breadth and vague importance, not missing connectives or 
   assert.equal(b.relation, '隐式关系待核对');
   assert.deepEqual([...a.warnings, ...b.warnings, ...c.warnings], []);
 });
+
+test('a roadmap mentioning a result is not itself a result', () => {
+  const [transition] = inspect('下文比较在相同测试条件下获得的结果。');
+  assert.deepEqual(transition.roles, ['过渡']);
+  assert.equal(transition.structure, '单主干');
+  assert.equal(transition.voice, '行文组织');
+  assert.deepEqual(inspect('In this section we discuss the results.')[0].roles, ['过渡']);
+  assert.ok(inspect('本节介绍两个样品，结果显示甲高于乙。')[0].roles.includes('结果'));
+  assert.ok(inspect('仅在同一测试条件下，才能比较不同样品。')[0].roles.includes('限定'));
+});
