@@ -38,7 +38,7 @@ const $ = (q) => document.querySelector(q);
 const pages = {
   task: '项目首页',
   book: '文献库',
-  format: 'IMRaD 模板',
+  format: '阅读模板',
   read: '原文核验',
   outline: '写作大纲',
   write: '全文写作',
@@ -629,7 +629,8 @@ function editor() {
  }
  <div class="pair"><label for="body"><b>${part ? '第 ' + (part.index + 1) + ' 段' : '正文'}</b></label>${part ? button('whole', '编辑完整正文', 'link') : ''}<small id="savehint" role="status">${savedStatus()}</small></div>
  <textarea class="editor" id="body" placeholder="写下结论，在句末点击「查看出处」插入出处。">${esc(editorValue())}</textarea>
- <div id="bindings"></div>
+ <div class="pair"><div id="bindings"></div>
+ <div class="row">${button('inspectDraft', '逐句检查', 'link')}${button('inspectTerms', '查术语', 'link')}</div></div>
  <div class="row">${button('submit', draft.outbox ? '重试送审' : draft.mr_id ? '修改后重新送审' : '提交审核', 'btn primary', stale || !report.ok)}
  ${button('download', '下载草稿', 'btn')}${draft.time ? button('discard', '移除草稿', 'link') : ''}</div>
  <small>${part ? '送审会包含同一正文块中其他未提交的修改。' : ''}${team ? '送审后同步给同伴。审核并合入后才会更新团队正文。' : '送审保存在本地项目。合并前，团队稿保持原样。'}</small>
@@ -1040,6 +1041,9 @@ async function action(raw) {
     return;
   }
   if (!project) return;
+  if (kind === 'inspectTerms') return openTermIndex();
+  if (kind === 'inspectQuote') return openSentenceReview(readerState(currentRow()).quote, false);
+  if (kind === 'inspectDraft') return openSentenceReview($('#body').value, true);
   if (kind.startsWith('study')) return studyAction(kind, id, num);
   switch (kind) {
     case 'tray': {

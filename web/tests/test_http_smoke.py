@@ -41,6 +41,8 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
             root = Path(temp) / "reviewgit-plugin/reviewgit"
             for file in ("README.md", "scripts/launch.py", "web/writing.py", "web/reading.py",
                          "web/templates/workbench.html", "web/static/workbench.js",
+                         "web/terminology.py", "web/static/language.js", "web/static/sentence.js",
+                         "web/static/pdf-worker-compat.mjs", "web/static/language.css",
                          "web/static/workbench.css", "web/static/study.js", "web/static/study.css",
                          "web/static/team.js", "web/team_api.py", "dsh-plugin/analysis.js",
                          "web/team_git.py", "web/team_model.py", "docs/workbench-reference.md"):

@@ -9,6 +9,8 @@ const study = {
   start: 0,
   items: [],
   collections: [],
+  mode: 'research',
+  modes: new Map(),
   rows: [],
   slot: 'I',
   edits: new Map(),
@@ -30,8 +32,10 @@ async function fetchStudy(next) {
   if (next === 'read') {
     study.rows = [];
     if (!activePaper()) return;
-    const info = await api('/api/reading/' + paperId);
-    study.rows = info.rows;
+    const info = await api('/api/reading/' + paperId + '?mode=all');
+    study.all = info.rows;
+    study.coverage = info.coverage;
+    setReadingMode(study.modes.get(paperId) || study.mode);
     study.dsh = info.dsh;
     study.slot = currentRow().slot;
   }
@@ -54,7 +58,7 @@ function studyLibrary() {
   const error = !local && study.error;
   return `<section class="study">
     <div class="pair"><div class="row"><span class="zmark">Z</span><h2>从 Zotero 选择论文</h2></div>${local ? '' : tag(error ? '未连接' : '本机 · 只读', !!error)}</div>
-    <div class="studyTabs">${button('studyBooks:all', '本机文献库', local ? '' : 'active')}${button('studyBooks:project', '项目文献 · ' + papers.length, local ? 'active' : '')}</div>
+    <div class="pair"><div class="studyTabs">${button('studyBooks:all', '本机文献库', local ? '' : 'active')}${button('studyBooks:project', '项目文献 · ' + papers.length, local ? 'active' : '')}</div>${button('inspectTerms', '项目术语库', 'btn compact')}</div>
     ${
       local
         ? '<p class="meta">保留选用时的原文。文献更新后重新选用，可与旧版分别核验。</p>'
@@ -75,7 +79,7 @@ function studyLibrary() {
           (
             p,
           ) => `<div class="bookRow"><div><b>${esc(p.title)}</b><small>${esc(p.authors || '未标作者')}${local && p.captured ? ' · ' + esc(timeLabel(p.captured)) : ''}</small></div>
-    <span>${esc(p.year || '—')}</span><span>${local ? tag(p.kind || '本机存档') : p.used ? tag('已选用') : '—'}</span>${button(local ? 'studyOpen:' + p.id : 'studyPick:' + p.key, (local ? '继续核验' : p.used ? '检查更新' : '选用并核验') + ico('arrow', 'sm'), 'link')}</div>`,
+    <span>${esc(p.year || '—')}</span><span>${local ? tag(p.kind === '全文索引' ? 'PDF 索引' : p.kind || '本机存档') : p.used ? tag('已选用') : '—'}</span>${button(local ? 'studyOpen:' + p.id : 'studyPick:' + p.key, (local ? '继续核验' : p.used ? '检查更新' : '选用并核验') + ico('arrow', 'sm'), 'link')}</div>`,
         )
         .join('') ||
       `<p class="pad">${local ? '还没选过论文，请从本机文献库选择。' : '没有找到论文，可更换关键词或分类。'}</p>`
@@ -86,20 +90,55 @@ function studyLibrary() {
   </section>`;
 }
 
-function studyTemplate() {
-  const fields = [
-    ['I', '引言', 'Introduction', '为什么做这项研究？', '背景、研究缺口和问题'],
-    ['M', '方法', 'Methods', '用什么方法比较？', '对象、样本、对照、关键条件'],
-    ['R', '结果', 'Results', '具体发现了什么？', '数值、单位和比较对象'],
-    ['D', '讨论', 'Discussion', '作者如何解释结果？', '机理、适用范围和局限'],
-    ['Fig.', '图与图注', 'Figures', '图中的哪些信息支持结论？', '原图号、分图、图注及对应原文'],
-  ];
-  return `<section class="study">
-  <div class="pair"><div>${subTitle('固定提取模板')}<h2>按 IMRaD 阅读一篇论文</h2></div>${button(papers.length ? 'go:read' : 'go:book', (papers.length ? '开始核验' : '选择论文') + ico('arrow', 'sm'), 'btn primary')}</div>
-  <div class="spec"><div class="specLine meta"><span></span><span>原文结构</span><span>核对问题</span><span>记录内容</span></div>
-  ${fields.map(([key, name, en, question, fields]) => `<div class="specLine"><strong>${key}</strong><div><h3>${name}</h3><small>${en}</small></div><b>${question}</b><span>${fields}</span></div>`).join('')}</div>
-  <div class="pair"><p class="muted">每项都保留原句。没有原文支持的字段留空，图中数值需打开原图确认。</p>${button('go:outline', '查看写作大纲 ↗', 'link')}</div></section>`;
+const readingModes = {
+  research: ['原始研究 · IMRaD', [
+    ['I', '引言', '要回答什么问题？', '研究背景、缺口与目标'],
+    ['M', '方法', '怎样检验？', '对象、样本、对照、实验条件'],
+    ['R', '结果', '实际观察到什么？', '指标、数值、单位与比较对象'],
+    ['D', '讨论', '作者怎样解释？', '解释、其他可能性与边界'],
+  ]],
+  review: ['叙述性综述', [
+    ['01', '问题与范围', '这篇综述要解释什么？', '研究问题、术语、覆盖范围'],
+    ['02', '主题与共识', '哪些工作相互支持？', '主题、代表性案例与原始出处'],
+    ['03', '分歧与证据', '结论为什么不同？', '比较条件、相反发现、作者评价'],
+    ['04', '边界与展望', '还有什么没有解决？', '局限、未决问题与研究建议'],
+  ]],
+  systematic: ['系统综述', [
+    ['01', '检索', '针对什么问题检索？', '数据库、策略、日期与范围'],
+    ['02', '纳排', '如何筛选？', '纳排标准、筛选流程与数量'],
+    ['03', '偏倚', '哪些因素影响可信度？', '偏倚来源、工具和评估结果'],
+    ['04', '综合', '研究能否合并？', '综合方法、效应量与异质性'],
+    ['05', '确定性', '结论有多可靠？', '证据等级、局限和适用条件'],
+  ]],
+};
+function setReadingMode(mode) {
+  study.mode = mode;
+  if (paperId) study.modes.set(paperId, mode);
+  const rows = study.all || [];
+  study.rows = [...rows.filter((r) => !r.mode || r.mode === mode), ...rows.filter((r) => r.mode === 'common')];
+  study.slot = currentRow()?.slot || 'I';
 }
+function modeControls() {
+  return `<div class="studyTabs">${Object.entries(readingModes).map(([id, [label]]) =>
+    button('studyMode:' + id, label, study.mode === id ? 'active' : '')).join('')}</div>`;
+}
+function studyTemplate() {
+  const fields = [...readingModes[study.mode][1], ['Fig.', '图与图注', '哪一幅图能支持结论？', '图号、分图、图注与原文']];
+  return `<section class="study">
+  <div class="pair"><h2>按论文类型阅读</h2>${button(papers.length ? 'go:read' : 'go:book', (papers.length ? '开始核验' : '选择论文') + ico('arrow', 'sm'), 'btn primary')}</div>
+  ${modeControls()}
+  <div class="spec"><div class="specLine meta"><span></span><span>阅读重点</span><span>核对问题</span><span>记录内容</span></div>
+  ${fields.map(([key, name, question, fields]) => `<div class="specLine"><strong>${key}</strong><h3>${name}</h3><b>${question}</b><span>${fields}</span></div>`).join('')}</div>
+  <div class="pair"><p class="muted">按问题找原句，保留原文顺序。缺失可留空。${study.mode === 'systematic' ? '这是阅读提纲，不覆盖完整 PRISMA 清单。' : '图中数值需打开原图确认。'}</p>${button('go:outline', '查看写作大纲 ↗', 'link')}</div></section>`;
+}
+
+function quoteOptions(row, quote) {
+  if (!row.choices?.some((q) => q !== quote)) return '';
+  return `<details class="quoteOptions"><summary>查看其他候选原句</summary>
+    ${row.choices.map((q, i) => q === quote ? '' :
+      button('studyChoice:' + i, esc(q), 'altQuote')).join('')}</details>`;
+}
+
 function readerState(row) {
   return study.edits.get(studyRef(row)) || { quote: row.quote, claim: row.claim, note: '' };
 }
@@ -128,15 +167,16 @@ function studyReader() {
       claim === row.claim;
   const figure = row.slot.startsWith('F');
   return `<section class="study readDesk"><div class="pair">
-  <div><h2>${esc(p.title)}</h2><div class="meta">${esc([authorYear(p), p.kind || '项目存档'].filter(Boolean).join('　·　'))}</div></div>
-  <div class="row">${openPdf(p)}${button('studyBooks:project', '切换论文')}</div></div>
+  <div><h2>${esc(p.title)}</h2><div class="meta">${esc([authorYear(p), study.coverage || p.kind || '项目存档'].filter(Boolean).join('　·　'))}</div></div>
+  <div class="row"><select id="readingMode" aria-label="论文类型">${Object.entries(readingModes).map(([id,[label]]) => option(id,label,study.mode)).join('')}</select>${openPdf(p)}${button('studyBooks:project', '切换论文')}</div></div>
   <div class="readSplit">
   <article><div class="pair"><h3>论文原文</h3><div class="row">${button('studyQuote', '用选中文字替换高亮', 'link')}${p.attachment ? button('studyPdf', '查看 PDF 原图', 'btn compact') : ''}</div></div>
   <div id="pdfPreview" hidden></div>
   <div id="articleText" tabindex="0">${at === -1 ? esc(t) : esc(t.slice(0, at)) + '<mark>' + esc(quote) + '</mark>' + esc(t.slice(at + quote.length))}</div></article>
   <aside><div class="pair"><h3>AI 分析与核验</h3>${tag(study.rows.filter((r) => r.card_id && getCard(r.card_id)?.status === 'verified').length + ' / ' + study.rows.length + ' 已确认')}</div>
   <div class="studyTabs">${study.rows.map((r) => button('studySlot:' + r.slot, esc(r.name) + (getCard(r.card_id)?.status === 'verified' ? ' ✓' : ''), row === r ? 'active' : '')).join('')}</div>
-  <div class="pair"><b>${esc(row.goal)}</b></div>
+  <div class="pair"><b>${esc(row.goal)}</b>${at >= 0 ? button('inspectQuote', '分析句子', 'link') : ''}</div>
+  ${quoteOptions(row, quote)}
   ${figure ? '<small>模型只能读到图注。请打开 PDF 原图，核对分图、图例和坐标轴。</small>' : ''}
   ${at === -1 ? note('请在左侧选一段原文，再点击「用选中文字替换高亮」。') : ''}
   <div class="analysisText"><div class="pair"><span class="meta">${esc(row.engine && quote === row.quote ? (row.engine === 'DSH' ? 'DSH 分析' : '人工转述') : '待分析')}</span>
@@ -194,10 +234,12 @@ async function toggleStudyPdf() {
     });
     if (!response.ok) throw Error((await response.json()).error);
     const js = await import('/demo/assets/vendor/pdf.min.mjs');
-    js.GlobalWorkerOptions.workerSrc = '/demo/assets/vendor/pdf.worker.min.mjs';
+    js.GlobalWorkerOptions.workerSrc = typeof Uint8Array.prototype.toHex === 'function'
+      ? '/demo/assets/vendor/pdf.worker.min.mjs' : '/static/pdf-worker-compat.mjs';
     previewPdf = await js.getDocument({
       data: new Uint8Array(await response.arrayBuffer()),
       isEvalSupported: false,
+      disableFontFace: typeof Uint8Array.prototype.toBase64 !== 'function',
       maxImageSize: 24000000,
     }).promise;
     const normalize = (t) => t.toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]/g, '');
@@ -470,6 +512,13 @@ async function studyAction(kind, id, num) {
       navigate('read');
       break;
     }
+    case 'studyMode':
+      retainFields();
+      setReadingMode(id);
+      render();
+      break;
+    case 'studyChoice':
+      return changeQuote(currentRow().choices[+id]);
     case 'studySlot':
     case 'studyNext':
       study.slot =
@@ -490,9 +539,7 @@ async function studyAction(kind, id, num) {
         !box.textContent.includes(quote)
       )
         throw Error('请在论文原文中选择不超过 1800 字的连续内容。');
-      study.edits.set(studyRef(currentRow()), { quote, claim: '', note: '' });
-      render();
-      break;
+      return changeQuote(quote);
     }
     case 'studyPdf':
       return toggleStudyPdf();
@@ -573,4 +620,19 @@ document.addEventListener('input', (e) => {
     $('[data-act="studyReview:approve"]').disabled =
       !$('#agreeQuote').checked || !$('#claim').value.trim() || !$('#articleText mark');
   }
+});
+
+function changeQuote(quote) {
+  const row = currentRow();
+  const before = readerState(row);
+  if (before.quote === quote) return;
+  if ((before.claim || before.note) &&
+      !window.confirm('换原句后需重新填写转述和建议。已确认的引用会保留，继续吗？')) return;
+  if (row.quote === quote) study.edits.delete(studyRef(row));
+  else study.edits.set(studyRef(row), { quote, claim: '', note: '' });
+  render();
+}
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'readingMode') guarded(() => studyAction('studyMode', ev.target.value));
 });

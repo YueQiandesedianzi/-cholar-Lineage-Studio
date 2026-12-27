@@ -10,7 +10,7 @@
 
 ## 日常工作台
 
-默认入口 `/` 按工作顺序组织为「项目首页、文献库、IMRaD 模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
+默认入口 `/` 按工作顺序组织为「项目首页、文献库、阅读模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
 
 - 浏览器草稿按资料库与署名区分。关闭隐私模式、清除站点数据或切换端口前下载草稿。数据库备份不含这些草稿。
 - 选一章，在正文光标处插入 `[证据 #1]` 一类的标记。送审前确认所引证据已核验并挂在本章。再修改时，旧批准不计入新提交。
@@ -21,6 +21,8 @@
 [界面与分工](product.md) · [数据保护、升级与回退](data-safety.md)
 
 ## 本机论文与大纲
+
+[三种阅读提纲、术语库与逐句检查](reading-and-language.md) 说明本机术语接口、范围和检查方法。
 
 [使用步骤、范围、缓存和配置](zotero-imrad.md)。Zotero 及核验接口只允许本机同源访问。前端使用工作台已有的 Flask 服务，PDF 复用项目随附的 PDF.js。
 
@@ -248,7 +250,7 @@ Content-Type: application/json
 | 功能 | 当前实现与边界 |
 | --- | --- |
 | 文献与原图 | 只读 Zotero 个人库索引，支持本机托管 PDF 预览。扫描件需另做 OCR。 |
-| 核验与模型 | 日常工作台按 IMRaD 和图注定位，支持手写或按需调用 DSH。维护工具中的 `mock_extract()` 仍按规则摘录。逐字匹配无法判断论证是否充分。 |
+| 核验与模型 | 日常工作台按所选阅读模板和图注定位，支持手写或按需调用 DSH。维护工具中的 `mock_extract()` 仍按规则摘录。逐字匹配无法判断论证是否充分。 |
 | 协作与导出 | 本机支持分支、审核、冲突处理、标签、回滚和固定版本导出。团队分章交稿已用双实例模拟，真实托管平台待联调。 |
 | 项目与账号 | 本机单进程 SQLite。每库可连一个团队，可信成员使用独立账号和署名。没有服务端角色授权或实时共编。 |
 
@@ -268,7 +270,7 @@ python -m unittest discover -s web/tests -v
 
 # 手动运行前端与 DSH 测试，需要 Node.js 22+。jsdom 仅供测试使用。
 npm install --no-save --package-lock=false jsdom@26.1.0
-node --test web/tests/workbench.test.cjs dsh-plugin/analysis.test.mjs
+node --test web/tests/workbench.test.cjs web/tests/sentence.test.cjs dsh-plugin/analysis.test.mjs
 ```
 
 浏览器回归另需 Python Playwright 和 Chromium。运行 `python web/tests/check_study_ui.py` 测试选文、核验和写作，`python web/tests/check_team_ui.py` 测试双人交接。使用 `REVIEWGIT_CHROMIUM` 指定可执行文件，`REVIEWGIT_CAPTURE_DIR` 指定截图目录。
