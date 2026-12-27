@@ -97,6 +97,7 @@ def member(page, name):
 
 def journey(page):
     member(page, "林晓")
+    click(page, "go:task")
     capture(page, "00-home")
     click(page, "go:book")
     page.locator("#zcollection").select_option("SET00001")
@@ -285,7 +286,7 @@ def fixture_pdf(browser, path):
     *{box-sizing:border-box}body{margin:30px 45px;color:#222;font:20px/1.65 sans-serif}
     header{font:18px Georgia;padding-bottom:12px;border-bottom:1px solid #777}
     svg{display:block;margin:15px auto}text{font:18px sans-serif}
-    </style><header>REVIEWGIT &nbsp; / &nbsp; SYNTHETIC PAPER &nbsp; · &nbsp; FIGURES</header>
+    </style><header>ReviewGit &nbsp; / &nbsp; SYNTHETIC PAPER &nbsp; · &nbsp; FIGURES</header>
     <svg viewBox="0 0 800 280">
     <path d="M90 33V215H370M476 33V215H760" fill="none" stroke="#333" stroke-width="2"/>
     <g fill="#222"><text x="10" y="33">(a)</text><text x="400" y="33">(b)</text>

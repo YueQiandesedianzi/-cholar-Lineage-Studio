@@ -97,7 +97,7 @@ def package(output_dir):
     outer_readme = unpacked / "README.md"
     # Keep links in the full guide relative to the project root inside the ZIP.
     outer_readme.write_text(
-        "# 溯文 ReviewGit\n\n"
+        "# ReviewGit\n\n"
         "请先进入 [reviewgit](reviewgit/) 目录，在能看到 `scripts` 和 `web` 的位置打开终端。\n\n"
         "首次使用请看[快速开始](reviewgit/README.md#快速开始)。"
         "升级已有项目请先[备份数据](reviewgit/docs/data-safety.md)。\n",

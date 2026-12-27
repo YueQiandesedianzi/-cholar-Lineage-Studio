@@ -6,7 +6,7 @@
 
 ## 建议怎样读
 
-从筛选页观察标题、摘要与按钮的位置，再读决定函数、两个按钮的互斥状态和修改决定的入口。溯文保留驳回、重核和修改论断的路径。
+从筛选页观察标题、摘要与按钮的位置，再读决定函数、两个按钮的互斥状态和修改决定的入口。ReviewGit 保留驳回、重核和修改论断的路径。
 
 | 先看什么 | 固定版本的源码入口 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | 相关与不相关按钮 | [RecordCardLabeler.jsx · L501-L545](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx#L501-L545) |
 | 修改已有判定 | [RecordCardLabeler.jsx · L620-L648](https://github.com/asreview/asreview/blob/18ccb07f8e4e437345d5837eba80cefe21d7fed0/asreview/webapp/src/ProjectComponents/ReviewComponents/RecordCardLabeler.jsx#L620-L648) |
 
-## 在溯文中的对应实现
+## 在 ReviewGit 中的对应实现
 
 library() 呈现候选清单和一张选中卡。verify_card() 校验原文、核验动作和版本，旧页面的过期决定会被拒绝。
 

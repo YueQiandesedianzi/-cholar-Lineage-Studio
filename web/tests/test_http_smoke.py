@@ -56,7 +56,10 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
 
     def check_packaged_docs(self, package):
         landing = (package / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(landing.splitlines()[0], "# ReviewGit")
         self.assertIn("](reviewgit/README.md", landing)
+        readme = package / "reviewgit/README.md"
+        self.assertEqual(readme.read_text(encoding="utf-8").splitlines()[0], "# ReviewGit")
         package = package.resolve()
         linked = set()
         for doc in package.rglob("*.md"):
@@ -122,6 +125,14 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                                 self.assertIn('data-tab="collaboration"', classic)
                                 self.assertIn("async function resolveConflict(", classic)
                                 self.assertIn("返回写作台", classic)
+                            for page in (html, classic):
+                                self.assertIn("<title>ReviewGit · ", page)
+                                brand = re.search(r'<a class="brand"[^>]*>(.*?)</a', page, re.S)
+                                self.assertIsNotNone(brand)
+                                self.assertEqual(re.sub(r"<[^>]+>", "", brand[1]).strip(), "ReviewGit")
+                            for path in ("/static/benchmark/index.html", "/demo/"):
+                                with urllib.request.urlopen(self.base_url + path, timeout=2) as response:
+                                    self.assertIn("<title>ReviewGit · ", response.read().decode("utf-8"))
                             ready = True
                             break
                         except OSError:

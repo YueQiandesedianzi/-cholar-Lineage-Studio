@@ -1,6 +1,6 @@
 # 一句话为什么值得留在综述里
 
-[回到溯文](../README.md) · [Zotero 与核验操作](zotero-imrad.md) · [实现与验证](#实现与验证)
+[回到 ReviewGit](../README.md) · [Zotero 与核验操作](zotero-imrad.md) · [实现与验证](#实现与验证)
 
 **建议保留 IMRaD 作为原始研究的默认读法，同时分开记录论文如何组织、原作者说了什么、综述作者如何推断。** 三者可以重叠。一个结果段可以包含作者解释，一个带引用的句子也可以包含综述作者自己的判断。
 
@@ -75,7 +75,7 @@
 | 这句话怎样组成？ | 单主干、并列、主从、混合或待核对。另给出可参考的写法 | 依存分析提取主干、否定、条件和比较范围，保留人工修正 |
 | 它如何接续上下文？ | 关系候选、实际连接词和使用提示 | 标注起点、终点、方向及支持理由，允许指向前一段和无显式连词 |
 
-[国内科技文献知识 AI 引擎](https://sciengine.las.ac.cn/Client) 的五类中英文摘要语步可作基础参照。综述还需要比较、评价和衔接。[Universal Dependencies](https://universaldependencies.org/u/overview/complex-syntax.html) 提供句法结构参照，[Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/) 提供按写作任务组织表达的例子。上述十二类是溯文的试用分类，不能视为所有期刊统一规范。
+[国内科技文献知识 AI 引擎](https://sciengine.las.ac.cn/Client) 的五类中英文摘要语步可作基础参照。综述还需要比较、评价和衔接。[Universal Dependencies](https://universaldependencies.org/u/overview/complex-syntax.html) 提供句法结构参照，[Manchester Academic Phrasebank](https://www.phrasebank.manchester.ac.uk/) 提供按写作任务组织表达的例子。上述十二类是 ReviewGit 的试用分类，不能视为所有期刊统一规范。
 
 以“尽管甲的报告值较高，但两项研究的循环次数不同，不能据此判断甲更优”为例，句法可分解成让步和主句，功能是比较、限定与评价。前半段需要论文出处，后半段是作者对可比性的判断。句式可以抽象为“尽管 [表面差异]，但 [比较条件不同]，因此 [结论边界]”。
 

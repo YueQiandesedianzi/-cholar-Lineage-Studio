@@ -1,10 +1,12 @@
-# 溯文 ReviewGit｜多人协作写综述
+# ReviewGit
 
-[![Tests](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml)
-[![Pylint](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml)
+[![Tests](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/tests.yml)
+[![Pylint](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/pylint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**溯文是一个让课题组在同一篇综述上分工写作、核对出处、讨论改稿的本地工具。** 打开项目树，在全文里点一句话，就能看到谁改过、改了什么。想换一种写法，可以另开窗口试写，保留原来的阅读位置。
+**ReviewGit 是一款面向科研团队的综述协作写作工具。** 连接本机 Zotero 核验原文，在项目树中分章改稿、比较版本、审核合稿。
+
+点正文中的一句话，就能看到谁改过、改了什么。想换一种写法，可以另开窗口试写，保留原来的阅读位置。
 
 [快速开始](#快速开始) · [用项目树改一句话](#用项目树改一句话) · [功能截图](#功能截图) · [用自己的文献写作](#用自己的文献写作) · [两台电脑协作](docs/team-sync.md) · [升级与备份](docs/data-safety.md)
 
@@ -14,14 +16,14 @@
 
 ## 快速开始
 
-准备 Python 3.10 或更高版本。[下载源码 ZIP](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/archive/refs/heads/main.zip) 并解压，在能同时看到 `scripts` 和 `web` 的目录中打开终端。已有项目请先[备份并在副本上升级](docs/data-safety.md)。
+准备 Python 3.10 或更高版本。[下载源码 ZIP](https://github.com/YueQiandesedianzi/ReviewGit/archive/refs/heads/main.zip) 并解压，在能同时看到 `scripts` 和 `web` 的目录中打开终端。已有项目请先[备份并在副本上升级](docs/data-safety.md)。
 
 ```bash
 python -m pip install -r web/requirements.txt
 python scripts/launch.py
 ```
 
-保持终端运行，打开[本机写作台](http://127.0.0.1:5000/)。默认数据库 `web/reviewgit.db` 不存在时，溯文会用聚酰亚胺文献摘要创建示例项目。试写无需连接 Zotero、模型或团队仓库。
+保持终端运行，打开[本机写作台](http://127.0.0.1:5000/)。默认数据库 `web/reviewgit.db` 不存在时，ReviewGit 会用聚酰亚胺文献摘要创建示例项目。试写无需连接 Zotero、模型或团队仓库。
 
 1. 点「设置署名」，在项目树展开「引言」。空白章节点「＋ 在这里起草」，已有正文可以直接选句。
 2. 在独立窗口试写一段，点「转到全文写作」。将光标放到句末，点「查看出处」，核对原句后「在光标处插入出处」，再「提交审核」。
@@ -77,7 +79,7 @@ python scripts/launch.py
 
 ## 功能截图
 
-以下按写作顺序列出各页，部分沿用旧版示例，顶部导航以当前项目树为准。
+按写作顺序展开各组截图。示例使用合成论文和模拟协作记录。
 
 <details>
 <summary>准备材料 · 项目首页、文献库、阅读模板、原文核验</summary>
@@ -149,7 +151,7 @@ python scripts/launch.py --empty --port 5001
 
 | 在哪里 | 做什么 |
 | --- | --- |
-| 文献库 | 打开 Zotero 桌面版，在「设置 → 高级」允许本机应用通信。回到溯文，选中个人库论文，点「选用并核验」。有 PDF 索引时读取索引文字，缺少索引时尝试摘要。 |
+| 文献库 | 打开 Zotero 桌面版，在「设置 → 高级」允许本机应用通信。回到 ReviewGit，选中个人库论文，点「选用并核验」。有 PDF 索引时读取索引文字，缺少索引时尝试摘要。 |
 | 原文核验 | 为原始研究、叙述性综述或系统综述选择阅读问题，另查原图与图注。在原句旁写转述或修改 DSH 的建议，勾选后点「确认本项」。 |
 | 写作大纲 | 在章和小节下安排开篇、论证段与小结。先写观点，再列出各篇文献的发现，最后写评价和衔接。 |
 | 全文写作与审核 | 选段修改，提交给另一位成员。对方可评论、退回或批准。合入后，从「协作与版本」导出带引用的 Markdown。 |
@@ -162,18 +164,18 @@ python scripts/launch.py --empty --port 5001
 
 ## 两台电脑如何合稿
 
-负责人在云效 Codeup 或 Gitee 建私有仓库并邀请同伴。在「团队同步」中，一人创建团队，另一人用同一 HTTPS 地址和自己的账号加入。两人用同一版溯文，各写一章，点「同步更新」取回对方的送审稿，互审后合入。日常操作无需使用 Git 命令。
+负责人在云效 Codeup 或 Gitee 建私有仓库并邀请同伴。在「团队同步」中，一人创建团队，另一人用同一 HTTPS 地址和自己的账号加入。两人用同一版 ReviewGit，各写一章，点「同步更新」取回对方的送审稿，互审后合入。日常操作无需使用 Git 命令。
 
 - **项目树的个人修改和对话**按项目、署名保存在本机 `<主库路径>.tree.sqlite3`，不进入团队仓库或主库下载备份。换电脑前请[另行备份](docs/data-safety.md)。署名仅用于区分记录，不能防止同机其他用户查看。
 - **全文写作的草稿**保存在当前浏览器。换设备、端口或清理浏览器前，请先下载草稿。转入全文写作时只带正文和引用，个人说明和对话留在本机。
 - **团队共享**包括主动共享的原句、保存的段落计划、送审稿和审核记录。Zotero 原库、PDF 和 SQLite 文件留在本机。请勿用同步盘共同读写数据库。
-- **适用范围**为可信团队异步交稿。仓库管理访问权限，溯文只在本机运行。双人流程已用本机双实例模拟，真实平台的账号与网络仍需联调。
+- **适用范围**为可信团队异步交稿。仓库管理访问权限，ReviewGit 只在本机运行。双人流程已用本机双实例模拟，真实平台的账号与网络仍需联调。
 
 [双人试写、断网重试和冲突处理](docs/team-sync.md) · [查修订时间线](docs/assets/workspace-history.png) · [查改动量](docs/assets/workspace-ranking.png)
 
 ## 在 DSH 中打开
 
-可选用 DeepSeek Harness。在插件页启用本仓库的 [dsh-plugin](dsh-plugin/)，启动溯文后，在 DSH 会话点「打开 ReviewGit」。两边默认使用 `5000` 端口。改用其他端口时，在启动 DSH 的环境中将 `REVIEWGIT_DSH_PORT` 设为相同端口并重启 DSH。
+可选用 DeepSeek Harness。在插件页启用本仓库的 [dsh-plugin](dsh-plugin/)，启动 ReviewGit 后，在 DSH 会话点「打开 ReviewGit」。两边默认使用 `5000` 端口。改用其他端口时，在启动 DSH 的环境中将 `REVIEWGIT_DSH_PORT` 设为相同端口并重启 DSH。
 
 模型功能默认关闭。[配置 DSH](docs/zotero-imrad.md#配置-dsh) 后，主动请求时才会把内容交给所选模型提供方。请先确认材料允许外发。
 

@@ -14,7 +14,7 @@
 | 检查能否发布 | [WorkflowCard.js · L156-L193](https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/packages/decap-cms-core/src/components/Workflow/WorkflowCard.js#L156-L193) |
 | 异步发布的成功与异常 | [editorialWorkflow.ts · L519-L554](https://github.com/decaporg/decap-cms/blob/0951b4e1a4b22d4387baedc84611a377efcfceee/packages/decap-cms-core/src/actions/editorialWorkflow.ts#L519-L554) |
 
-## 在溯文中的对应实现
+## 在 ReviewGit 中的对应实现
 
 nextAction() 生成下一步，submit() 先保存请求，_submit() 在同一事务中记录源提交、审稿单和回执。
 
