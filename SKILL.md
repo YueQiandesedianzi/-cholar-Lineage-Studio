@@ -31,7 +31,7 @@ python scripts/launch.py --empty     # 新路径不导入示例，已有库继�
 python scripts/launch.py --port 8000
 ```
 
-浏览器打开 http://127.0.0.1:5000 。从项目首页进入文献库、IMRaD 模板、原文核验、写作大纲、全文写作、审核、协作与版本或团队同步。两台电脑协作请参照 `docs/team-sync.md` 连接独立私有仓库。仅在使用者明确选择后发布团队内容，凭据在本机界面输入。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。快速开始见 `README.md`，接口与本机使用范围见 `docs/workbench-reference.md`。
+浏览器打开 http://127.0.0.1:5000 。从项目首页进入文献库、阅读模板、原文核验、写作大纲、全文写作、审核、协作与版本或团队同步。两台电脑协作请参照 `docs/team-sync.md` 连接独立私有仓库。仅在使用者明确选择后发布团队内容，凭据在本机界面输入。原有五个工具页在 `/classic`，合成示例在 `/demo/#overview`。快速开始见 `README.md`，接口与本机使用范围见 `docs/workbench-reference.md`。
 
 - 后端：`web/app.py`（Flask + SQLite），`web/reading.py` 负责 Zotero 读取与可选 DSH 分析
 - 前端：`web/templates/workbench.html` 与 `web/static/`（写作台），`web/templates/index.html`（维护工具）

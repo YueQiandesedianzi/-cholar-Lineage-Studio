@@ -46,10 +46,9 @@ def idle(page, allow_error=False):
     page.locator(".panel:not([aria-busy])").first.wait_for()
     if not allow_error:
         assert not page.locator("#notice").inner_text(), page.locator("#notice").inner_text()
-        if page.locator("#modal-error").count():
-            assert not page.locator("#modal-error").inner_text(), page.locator(
-                "#modal-error"
-            ).inner_text()
+        # Closing the dialog removes its children asynchronously. Read once.
+        messages = page.locator("#modal-error").all_inner_texts()
+        assert not any(messages), messages
 
 
 def click(page, action, allow_error=False):

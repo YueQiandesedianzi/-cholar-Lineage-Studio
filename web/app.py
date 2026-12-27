@@ -19,6 +19,7 @@ from collaboration import (COLLABORATION_SCHEMA, record_audit, register_collabor
 from writing import WRITING_SCHEMA, register_writing
 from team_api import TEAM_SCHEMA, register_team
 from reading import READING_SCHEMA, register_reading
+from terminology import TERM_SCHEMA, register_terms
 from outline import OUTLINE_SCHEMA, add_plan, local_sections
 from evidence_demo import build_blueprint
 from exporter import build_csv, build_markdown, find_substring_violations
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS card_sections (
   section_id INTEGER NOT NULL,
   PRIMARY KEY (card_id, section_id)
 );
-""" + COLLABORATION_SCHEMA + WRITING_SCHEMA + TEAM_SCHEMA + READING_SCHEMA + OUTLINE_SCHEMA
+""" + COLLABORATION_SCHEMA + WRITING_SCHEMA + TEAM_SCHEMA + READING_SCHEMA + OUTLINE_SCHEMA + TERM_SCHEMA
 
 DEFAULT_TEMPLATE = {
     "name": "通用提取模板",
@@ -759,6 +760,7 @@ register_collaboration(app, get_db)
 register_writing(app, get_db)
 register_team(app, get_db)
 register_reading(app, get_db)
+register_terms(app, get_db)
 
 
 if __name__ == "__main__":

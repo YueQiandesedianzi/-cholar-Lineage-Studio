@@ -215,6 +215,68 @@ def journey(page):
     assert page.locator("#body").input_value() == body
 
 
+def inspect_language(page):
+    """No proposal, case, source or draft is modified by the read-only previews."""
+    editor = page.locator("#body")
+    text = (
+        "甲报告首次修复率为 82%。[证据 #1]乙报告第三次修复率为 58%。[证据 #2]"
+        "因此，甲更优。本文将这一现象称为“跃层回弹效应”。"
+    )
+    editor.fill(text)
+    click(page, "inspectDraft")
+    assert "排序前" in page.locator("#readingNotes").inner_text()
+    capture(page, "10-sentences")
+    page.locator("#removePreview summary").click()
+    assert "甲更优" not in page.locator("#removePreview").inner_text()
+    page.locator("#locateSentence").click()
+    assert editor.evaluate("e=>e.value.slice(e.selectionStart,e.selectionEnd)") == "因此，甲更优。"
+    assert editor.input_value() == text
+    editor.evaluate("e=>e.setSelectionRange(0,0)")
+    click(page, "inspectTerms")
+    page.locator("#markTerm").wait_for()
+    assert "未检出" in page.locator("#termNotes").inner_text()
+    assert page.locator("#markTerm select").input_value() == "自定义"
+    page.locator("#markTerm input").fill("合成案例，需在首次出现时明确定义")
+    page.locator("#markTerm button").click()
+    page.get_by_text("已保存到本机", exact=True).wait_for()
+    search = page.locator("#termSearch input")
+    search.fill("拉伸强度")
+    search.press("Enter")
+    page.locator(".termSource").first.wait_for()
+    assert page.locator(".termSource mark").first.inner_text() == "拉伸强度"
+    assert page.locator(".termSource").count() == 2
+    capture(page, "11-terms")
+    page.locator("#termAll").click()
+    page.locator("#termList button").filter(has_text="自定义").first.wait_for()
+    page.locator("#exitLanguage").click()
+    assert editor.input_value() == text
+    click(page, "go:format")
+    click(page, "studyMode:review")
+    capture(page, "12-templates")
+    click(page, "go:read")
+    assert page.locator("#readingMode").input_value() == "review"
+    assert page.locator('[data-act="studySlot:NT"]').is_visible()
+    page.locator("#readingMode").select_option("systematic")
+    idle(page)
+    assert page.locator('[data-act="studySlot:SB"]').is_visible()
+    page.locator("#claim").fill("尚未确认的手写转述")
+    page.locator("#readingMode").select_option("review")
+    idle(page)
+    page.locator("#readingMode").select_option("systematic")
+    idle(page)
+    assert page.locator("#claim").input_value() == "尚未确认的手写转述"
+    page.locator("#readingMode").select_option("research")
+    idle(page)
+    click(page, "studySlot:R")
+    assert page.locator("#claim").input_value()
+    click(page, "inspectQuote")
+    assert page.locator("#language #sentences").is_visible()
+    assert not page.locator("#locateSentence").count()
+    page.locator("#exitLanguage").click()
+    click(page, "go:write")
+    assert editor.input_value() == text
+
+
 def fixture_pdf(browser, path):
     """A synthetic, vector PDF on disk. The app reads and renders it via the real PDF.js path."""
     path.parent.mkdir(parents=True)
@@ -270,14 +332,13 @@ def main():
             idle(page)
             try:
                 journey(page)
+                inspect_language(page)
             finally:
                 if errors:
                     print(errors)
             assert not errors
             browser.close()
-            print(
-                "Zotero fixture → IMRaD → plan → writing → approval → preserved manuscript passed."
-            )
+            print("Zotero → reading modes → plan → writing → approval → terminology and logic passed.")
     finally:
         server.shutdown()
         server.server_close()

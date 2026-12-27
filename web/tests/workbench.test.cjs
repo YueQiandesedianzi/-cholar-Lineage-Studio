@@ -50,6 +50,8 @@ async function start(t) {
     (await (await fetch(origin + '/static/study.js')).text()) + '\n' +
     (await (await fetch(origin + '/static/studio.js')).text()) +
     '\n' +
+    (await (await fetch(origin + '/static/sentence.js')).text()) + '\n' +
+    (await (await fetch(origin + '/static/language.js')).text()) + '\n' +
     (await (await fetch(origin + '/static/workbench.js')).text());
   async function open(storage = {}) {
     const log = new VirtualConsole();

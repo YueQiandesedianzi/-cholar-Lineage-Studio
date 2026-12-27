@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>论文标注 · 溯文</title>
+    <link rel="stylesheet" href="../workbench.css" />
+    <link rel="stylesheet" href="review.css" />
+    <script defer src="review.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="topin pair">
+        <div class="row">
+          <a class="brand" href="/">溯文</a><b>论文标注</b><span class="tag" id="identity">练习</span>
+        </div>
+        <div class="row">
+          <a href="/classic">维护工具</a><button class="btn" id="setup">开始或继续盲标</button>
+          <button class="btn" id="export" disabled>导出标注</button>
+        </div>
+      </div>
+    </header>
+    <main class="stack">
+      <div class="pair">
+        <div class="row">
+          <label for="picker">论文</label
+          ><select id="picker" disabled></select>
+          <span class="tag" id="count"></span>
+        </div>
+        <span class="meta" id="state" role="status"></span>
+      </div>
+      <div class="layout">
+        <article class="stack">
+          <div class="pair">
+            <span id="mode" class="tag"></span>
+            <a id="source" target="_blank" rel="noopener noreferrer">打开出版页 ↗</a>
+          </div>
+          <div>
+            <h2 id="title"></h2>
+            <p class="meta mt8" id="where"></p>
+          </div>
+          <div id="text"></div>
+          <div id="match" class="stack gap8" hidden>
+            <b>核对原文版本</b>
+            <p id="hint"></p>
+            <p class="meta">
+              先在文献库选用同一篇 Zotero 论文。若 PDF
+              索引断行、缺页，可从出版页复制包含目标句的段落。只在本页匹配，不会写入项目。
+            </p>
+            <textarea
+              rows="4"
+              id="passage"
+              placeholder="在此粘贴原段，可包含前后文"
+              aria-label="核对原文段落"
+            ></textarea>
+            <div class="row">
+              <button id="verify" class="btn primary">匹配原文</button
+              ><button class="btn" id="retry">重读本机文献</button>
+            </div>
+          </div>
+          <div class="stack gap8" id="termBlock">
+            <div class="pair">
+              <h3>本段核心术语</h3>
+              <button class="btn" id="add">加入选中的词</button>
+            </div>
+            <p class="meta">
+              在任意原句中划选 1 至 3 个完整术语。保留大小写和单位形式，同一词形只标一次。
+            </p>
+            <div class="row" id="terms"></div>
+          </div>
+        </article>
+        <section id="panel" class="stack">
+          <div class="pair">
+            <h3 id="sentence"></h3>
+            <span class="meta">按论文作者的视角判断</span>
+          </div>
+          <div id="comparison" hidden></div>
+          <div>
+            <b>这句话在做什么？</b> <small>可多选</small>
+            <div id="roles" class="chips"></div>
+          </div>
+          <div class="twocol">
+            <label>谁在陈述或判断？<select id="voice"></select></label>
+            <label>句式结构<select id="structure"></select></label>
+          </div>
+          <label id="relLabel"
+            >和上一句有什么关系？<select id="relations"></select>
+            <small>即使没有连接词也可标注。留意句内关系和句间关系的区别。</small></label
+          >
+          <div>
+            <b>这句原文能回答什么问题？</b> <small>可不选</small>
+            <div class="chips" id="slots"></div>
+          </div>
+          <label id="noteLabel" hidden
+            >仲裁理由（本篇有分歧或改判时必填）<textarea
+              id="note"
+              maxlength="600"
+              rows="2"
+              placeholder="只写判断依据，勿粘贴原文"
+            ></textarea>
+          </label>
+          <div class="pair">
+            <button id="prev" class="btn">上一句</button
+            ><button id="next" class="btn primary">下一句</button>
+          </div>
+        </section>
+      </div>
+      <p class="meta">
+        每位研究者使用独立的浏览器配置。标注暂存在本机浏览器，不会进入团队仓库。完成后请导出并妥善保存。练习不计入评测。
+      </p>
+    </main>
+    <dialog id="start" aria-labelledby="heading">
+      <div class="stack">
+        <div class="pair">
+          <h2 id="heading">选择标注任务</h2>
+          <button class="btn" id="cancel">关闭</button>
+        </div>
+        <label
+          >署名或代号<input id="name" maxlength="40" placeholder="在这台电脑用同一代号继续"
+        /></label>
+        <label
+          >任务<select id="kind">
+            <option value="blind">独立盲标</option>
+            <option value="decision">合并两份盲标并仲裁</option>
+          </select></label
+        >
+        <div id="pairFiles" hidden>
+          <label>第一份盲标<input type="file" id="first" accept=".json" /></label>
+          <label>第二份盲标<input type="file" id="second" accept=".json" /></label>
+        </div>
+        <p class="meta">
+          共 30 篇。盲标时不展示规则或 AI 的判断。仲裁人需使用另一署名，并选择两份完整的独立标注。
+        </p>
+        <p id="error" role="alert"></p>
+        <div class="row">
+          <button id="enter" class="btn primary">打开任务</button
+          ><button class="btn" id="practice">返回练习</button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

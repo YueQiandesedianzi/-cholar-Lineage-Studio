@@ -1,4 +1,4 @@
-"""Read-only Zotero snapshots and a source-bound IMRaD review queue."""
+"""Read-only Zotero snapshots and source-bound research and review reading modes."""
 
 import http.client
 import json
@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS reading_reviews (
 CREATE TABLE IF NOT EXISTS reading_cache (
  digest TEXT PRIMARY KEY, analysis TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS zotero_index_coverage (
+ paper_id INTEGER PRIMARY KEY REFERENCES papers(id), coverage TEXT NOT NULL
+);
 """
 TEMPLATE = [
     (
@@ -59,15 +62,74 @@ TEMPLATE = [
         "R",
         "结果",
         "主要发现、数值、单位及比较对象",
-        r"结果|提高|降低|达到|恢复至|results?|increased|decreased|recovered|[0-9]\s*%",
+        r"结果|提高|降低|达到|恢复至|results?|increased|decreased|recovered|reached|observed"
+        r"|\d\s*(?:%|MPa|GPa|kPa|°C|℃)",
     ),
     (
         "D",
         "讨论",
         "作者的解释、适用范围与局限",
-        r"讨论|局限|仅适用|可能|表明|说明|discussion|suggest|limit|therefore|conclusion",
+        r"讨论|局限|仅适用|可能|表明|说明|归因于|discussion|suggest|limit|therefore|conclusion"
+        r"|may (?:reflect|be|indicate)|indicates?|attributed to",
     ),
 ]
+REVIEW = [
+    ("NQ", "问题与范围", "综述的问题、目的和所覆盖的研究范围",
+     r"本综述|本文(旨在|综述|回顾)|本文的目的|探讨|this review|we review|we summarize|aims? to"),
+    ("NT", "主题与共识", "作者怎样划分主题，哪些结论有多项研究支持",
+     r"共识|普遍|多数研究|可分为|分为|主要路线|consensus|most studies|categories|classified|themes?"),
+    ("ND", "分歧与证据", "哪些研究的结论不同，依据和条件有何差异",
+     r"分歧|争议|相反|不一致|差异|然而|controvers|inconsisten|conflict|in contrast|whereas|disagree"),
+    ("NB", "边界与展望", "哪些结论有适用前提，还有哪些问题待验证",
+     r"局限|边界|适用|仍需|尚需|有待|未来|展望|limited to|limitations?|future|outlook|remain unclear"),
+]
+SYSTEMATIC = [
+    ("SS", "检索", "数据库、检索日期、检索式与检索范围",
+     r"检索|数据库|关键词|searched|search strateg|databases?|search terms"),
+    ("SE", "纳排", "纳入与排除标准、筛选过程和研究数量",
+     r"纳入|排除|筛选|eligib|inclusion|exclusion|screened|excluded|included studies|studies were included"),
+    ("SB", "偏倚", "偏倚风险的评价方法与主要风险来源",
+     r"偏倚|发表偏差|risk of bias|bias assessment|publication bias"),
+    ("SY", "综合", "研究如何分组、合成，怎样处理异质性",
+     r"异质性|合并效应|荟萃分析|综合分析|定性综合|meta[- ]?analys|pooled|heterogeneity|synthesi[sz]"),
+    ("SC", "确定性", "证据确定性、判断依据及降级原因",
+     r"确定性|证据质量|证据等级|certainty|quality of (?:the )?evidence|\bGRADE\b|downgraded"),
+]
+MODES = {"research": TEMPLATE, "review": REVIEW, "systematic": SYSTEMATIC}
+KEYWORDS = {
+    slot: re.compile(pattern, re.I)
+    for fields in MODES.values()
+    for slot, _, _, pattern in fields
+}
+HEADINGS = {
+    "I": r"引言|前言|背景|introduction|background",
+    "M": r"方法|材料与方法|实验部分|methods?|materials? (?:and|&) methods?|experimental(?: section)?",
+    "R": r"结果|实验结果|results?|findings",
+    "D": r"讨论|结论|discussion|conclusions?",
+    "RD": r"(?:实验)?结果[与和及、]讨论|results? (?:and|&) discussion",
+    "NQ": r"综述目的|综述范围|review objectives?|scope of (?:the |this )?review",
+    "NT": r"主题与共识|共识|themes?|consensus",
+    "ND": r"争议|分歧|controversies",
+    "NB": r"局限性?|展望|局限与展望|limitations?|future directions|outlook",
+    "SS": r"文献检索|检索策略|(?:literature )?search(?: strategy)?|information sources",
+    "SE": r"纳入与排除标准|筛选标准|eligibility criteria|inclusion and exclusion criteria|study selection",
+    "SB": r"偏倚风险(?:评估)?|risk of bias(?: assessment)?",
+    "SY": r"数据合成|综合方法|data synthesis|synthesis methods|meta[- ]analysis",
+    "SC": r"证据确定性|certainty of (?:the )?evidence|certainty assessment",
+    "other": r"摘要|关键词|abstract|keywords?|supplementary (?:information|material)",
+    "end": r"参考文献|致谢|references|bibliography|acknowledg(?:e)?ments?",
+}
+HEADING = re.compile(
+    r"^(?:\d+(?:\.\d+)*[.、]?\s*)?(?:"
+    + "|".join(f"(?P<{code}>{pattern})" for code, pattern in HEADINGS.items())
+    + r")(?:\s*[:：]\s*|\.?\s*$)",
+    re.I,
+)
+STOP = re.compile(r"[。！？!?]+[”’\"』」]*|\.[”’\"]?(?=\s|$)")
+ABBREVIATION = re.compile(
+    r"\b(?:figs?|eqs?|refs?|dr|prof|no|vs|e\.g|i\.e|et al|approx|cf|(?:[A-Za-z]\.)+[A-Za-z])\.$",
+    re.I,
+)
 FIGURE = re.compile(
     r"(?im)^[ \t]*(?P<label>(?:fig(?:ure)?\.?|图)\s*[sS]?\d+[a-z]?)\s*[.．:：|—-]?[ \t]*(?P<title>[^\n]{2,})"
 )
@@ -108,7 +170,7 @@ def _pdf(db, pid):
     row = db.execute("SELECT * FROM zotero_sources WHERE paper_id=?", (pid,)).fetchone()
     require(row and KEY.fullmatch(row["attachment"] or ""), "该文献没有 PDF 附件", 404)
     key = row["attachment"]
-    current = _snapshot_item(row["item_key"], key)
+    current, _ = _snapshot_item(row["item_key"], key)
     require(_hash(current) == row["digest"], "Zotero 中的条目已变化，请重新选用并核对版本")
     # No browser-supplied paths, HTTP redirects, linked files or network shares.
     path = _zotero("items/" + key + "/file/view/url")
@@ -218,11 +280,18 @@ def _snapshot_item(key, attachment):
         require(attachment in files, "附件与文献不匹配", 400)
         files = [attachment]
     item.update(attachment=files[0] if files else None, kind="摘要", full_text=None)
+    coverage = "摘要"
     for file_key in files:
         index = _zotero("items/" + file_key + "/fulltext", True)
         content = index.get("content", "").strip()
         if content:
-            partial = (index.get("indexedPages") or 0) < (index.get("totalPages") or 0)
+            indexed, total = index.get("indexedPages"), index.get("totalPages")
+            coverage = "索引范围未知"
+            if type(indexed) is int and type(total) is int and 0 < indexed <= total:
+                coverage = ("部分索引" if indexed < total else "PDF 索引") + f" · {indexed}/{total} 页"
+            # Keep the old kind and digest for existing citation and PDF identities.
+            # Only the separate coverage label reports what Zotero actually counted.
+            partial = isinstance(total, int) and (indexed if isinstance(indexed, int) else 0) < total
             item.update(
                 attachment=file_key, full_text=content, kind="部分索引" if partial else "全文索引"
             )
@@ -232,13 +301,13 @@ def _snapshot_item(key, attachment):
         "未读到摘要或 PDF 索引。请先在 Zotero 建立索引。",
         422,
     )
-    return item
+    return item, coverage
 
 
 def _select(db):
     local_only()
     data = _json_body()
-    item = _snapshot_item(data.get("key"), data.get("attachment"))
+    item, coverage = _snapshot_item(data.get("key"), data.get("attachment"))
     digest = _hash(item)
     with _write(db, immediate=True):
         prev = db.execute(
@@ -246,6 +315,10 @@ def _select(db):
             (item["key"], digest),
         ).fetchone()
         if prev:
+            db.execute(
+                "INSERT OR REPLACE INTO zotero_index_coverage VALUES(?,?)",
+                (prev["paper_id"], coverage),
+            )
             return jsonify(id=prev["paper_id"], reused=True)
         # Changed files become a new revision. Never retarget old approved quotes.
         pid = db.execute(
@@ -257,58 +330,78 @@ def _select(db):
             "INSERT INTO zotero_sources VALUES(?,?,?,?,?,?)",
             (pid, item["key"], item["attachment"], item["kind"], digest, _now()),
         )
+        db.execute("INSERT INTO zotero_index_coverage VALUES(?,?)", (pid, coverage))
     return jsonify(id=pid, reused=False)
 
 
+def _sentences(line):
+    """Return verbatim spans, leaving decimals and common abbreviations intact."""
+    start = 0
+    for stop in STOP.finditer(line):
+        if stop[0] == "." and stop.end() < len(line) and ABBREVIATION.search(
+            line, max(start, stop.start() - 24), stop.end()
+        ):
+            continue
+        yield line[start:stop.end()].strip()
+        start = stop.end()
+    if start < len(line):
+        yield line[start:].strip()
+
+
+def _ranked_choices(text):
+    # Section labels need not occur in IMRaD order. Never manufacture a missing
+    # quotation by concatenating fragments or truncating a long passage.
+    choices = {key: [] for key in KEYWORDS}
+    section = ""
+    for line in text.splitlines():
+        line = line.strip()
+        heading = HEADING.match(line)
+        if heading:
+            section = heading.lastgroup
+            if section == "end":
+                break
+            line = line[heading.end():]
+        if not line or FIGURE.match(line):
+            continue
+        for sentence in _sentences(line):
+            if not 5 <= len(sentence) <= MAX_QUOTE:
+                continue
+            for key, pattern in KEYWORDS.items():
+                # A merged section requires a specific cue for each role.
+                rank = 0 if section == key or (section == "RD" and key in ("R", "D")) else 1
+                pool = choices[key]
+                if len(pool) == 5 and pool[-1][0] <= rank:
+                    continue
+                if section != key and not pattern.search(sentence):
+                    continue
+                if rank == 0 and (1, sentence) in pool:
+                    pool.remove((1, sentence))
+                if not any(sentence == entry[1] for entry in pool):
+                    pool.append((rank, sentence))
+                    pool.sort(key=lambda entry: entry[0])
+                    del pool[5:]
+    return {key: [line for _, line in pool] for key, pool in choices.items()}
+
+
 def _slots(text):
-    lines = [
-        m.group().strip()
-        for m in re.finditer(r"[^\n。！？!?]+[。！？!?]?", text)
-        if m.group().strip() and not FIGURE.match(m.group())
-    ]
-    # Prefer a sentence immediately under a recognized heading. Keywords alone
-    # are a fallback for abstracts or indexes that lost heading layout.
-    headers = {
-        "I": "引言|前言|introduction|background",
-        "M": "方法|材料与方法|实验部分|methods?|materials and methods|experimental",
-        "R": "结果|实验结果|results?|results and discussion",
-        "D": "讨论|结论|discussion|conclusions?",
-    }
-    starts = {}
-    for i, line in enumerate(lines[:-1]):
-        title = re.sub(r"^[0-9.\s]+", "", line).strip(" :：.")
-        for code, regex in headers.items():
-            if re.fullmatch(regex, title, re.I) and len(lines[i + 1]) > 12:
-                starts.setdefault(code, lines[i + 1])
-    for code, name, goal, pattern in TEMPLATE:
-        candidates = (
-            [starts[code]] if code in starts else [l for l in lines if re.search(pattern, l, re.I)]
-        )
-        # Ignore a bare section heading when a better match exists.
-        quote = next(
-            (
-                l
-                for l in candidates
-                if len(l) > 12
-                and not re.fullmatch(
-                    r"[\d.\s]*(?:introduction|materials and methods|results and discussion|discussion)",
-                    l,
-                    re.I,
+    candidates = _ranked_choices(text)
+    for mode, fields in MODES.items():
+        for code, name, goal, _ in fields:
+            choices = candidates[code]
+            yield dict(slot=code, mode=mode, name=name, goal=goal,
+                       quote=choices[0] if choices else "", choices=choices)
+        # Keep existing figure identifiers, order and content stable across modes.
+        if mode == "research":
+            figures = list(FIGURE.finditer(text))
+            for i, match in enumerate(figures):
+                quote = match.group().strip()[:MAX_QUOTE]
+                yield dict(
+                    slot="F" + str(i), mode="common", name=match["label"].strip(),
+                    goal="图号、分图说明、图注与支持的结论", quote=quote, choices=[quote],
                 )
-            ),
-            "",
-        )
-        yield dict(slot=code, name=name, goal=goal, quote=quote[:MAX_QUOTE])
-    figures = list(FIGURE.finditer(text))
-    for i, m in enumerate(figures):
-        yield dict(
-            slot="F" + str(i),
-            name=m["label"].strip(),
-            goal="图号、分图说明、图注与支持的结论",
-            quote=m.group().strip()[:MAX_QUOTE],
-        )
-    if not figures:
-        yield dict(slot="F0", name="图与图注", goal="检查原图，选取图注原句", quote="")
+            if not figures:
+                yield dict(slot="F0", mode="common", name="图与图注",
+                           goal="检查原图，选取图注原句", quote="", choices=[])
 
 
 def _paper(db, pid):
@@ -329,13 +422,32 @@ def _info(db, pid):
         item.update(revision=0, notes=[], claim="", card_id=None, engine="")
         if row:
             item.update(json.loads(row["content"]), revision=row["revision"])
+            if item["quote"]:
+                item["choices"] = list(dict.fromkeys([item["quote"], *item["choices"]]))[:5]
         rows.append(item)
     return rows
 
 
 def _get(db, pid):
     local_only()
-    return jsonify(rows=_info(db, pid), dsh=bool(_bridge_key()))
+    mode = request.args.get("mode", "research")
+    require(mode in MODES or mode == "all", "未知的阅读模式", 400)
+    rows = _info(db, pid)
+    if mode != "all":
+        rows = [row for row in rows if row["mode"] in (mode, "common")]
+    # Old snapshots did not store page counts. A legacy "全文索引" label alone
+    # cannot prove that Zotero indexed every page.
+    record = db.execute(
+        "SELECT z.kind, c.coverage FROM zotero_sources z "
+        "LEFT JOIN zotero_index_coverage c ON z.paper_id=c.paper_id WHERE z.paper_id=?",
+        (pid,),
+    ).fetchone()
+    coverage = "项目存档"
+    if record:
+        coverage = record["coverage"] or (
+            "索引范围未知" if record["kind"] == "全文索引" else record["kind"]
+        )
+    return jsonify(rows=rows, coverage=coverage, dsh=bool(_bridge_key()))
 
 
 def _bridge_key():
@@ -453,7 +565,9 @@ def _update(db, pid):
                         claim,
                         quote,
                         "figure" if item["slot"].startswith("F") else "claim",
-                        _canon({"IMRaD": item["slot"], "复核人": actor}),
+                        _canon({"IMRaD": item["slot"], "复核人": actor}
+                               if item["mode"] in ("research", "common")
+                               else {"阅读模式": item["mode"], "阅读项": item["slot"], "复核人": actor}),
                         None,
                     ),
                 ).lastrowid

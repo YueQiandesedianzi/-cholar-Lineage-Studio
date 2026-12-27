@@ -1,0 +1,169 @@
+#readingMode,
+#markTerm select {
+  width: auto;
+  max-width: 100%;
+}
+.altQuote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.65;
+}
+.altQuote:hover {
+  background: var(--low);
+}
+#language {
+  width: min(1080px, 94vw);
+  max-width: none;
+  max-height: 92dvh;
+  padding: clamp(14px, 2.3vw, 32px);
+  overflow-wrap: anywhere;
+}
+#language header {
+  margin-bottom: 14px;
+}
+#language .meta {
+  font-size: 14px;
+  margin: 12px 0;
+  color: var(--d);
+}
+.langSplit {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  border-top: 1px solid var(--line);
+}
+.langSplit:has(#termList) {
+  grid-template-columns: 0.65fr 1fr;
+}
+.langSplit > * {
+  min-width: 0;
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.langSplit > div {
+  padding: 14px 20px 8px 0;
+}
+.langSplit > section {
+  border-left: 1px solid var(--line);
+  padding: 18px 8px 15px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.langSplit > section > * {
+  flex-shrink: 0;
+}
+.langSplit .linePick {
+  width: 100%;
+  font-size: 17px;
+  line-height: 1.8;
+  display: grid;
+  text-align: left;
+  grid-template-columns: 24px minmax(0, 1fr);
+  padding: 14px;
+  border-left: 3px solid transparent;
+}
+.langSplit .linePick b {
+  color: var(--g);
+  font-size: 15px;
+}
+.langSplit .linePick small {
+  color: var(--gold);
+  font-weight: 600;
+  margin-left: 8px;
+}
+.langSplit .linePick[aria-current],
+.langSplit .linePick:hover {
+  background: var(--low);
+}
+.langSplit .linePick[aria-current] {
+  border-left-color: var(--g);
+}
+.langSplit .termRow {
+  grid-template-columns: 1fr auto;
+  padding: 10px;
+}
+.langSplit .termRow small {
+  color: var(--d);
+}
+.langSplit .roleList {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.roleList button {
+  font-size: 14px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+}
+.roleList [aria-pressed='true'] {
+  color: white;
+  background: var(--g);
+}
+.fieldPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.langSplit select {
+  min-width: 0;
+  width: 100%;
+  margin-top: 4px;
+}
+.langSplit .frame,
+.logicHint {
+  color: var(--g);
+  font-size: 15px;
+}
+.langSplit details {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.langSplit details p {
+  white-space: pre-wrap;
+  margin-top: 8px;
+}
+#termSearch input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.termSource {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.termSource small {
+  display: block;
+  margin-bottom: 6px;
+}
+.termSource mark {
+  background: #ffedb8;
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .langSplit,
+  .langSplit:has(#termList) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .langSplit > div {
+    max-height: 26dvh;
+    padding: 6px 0;
+  }
+  .langSplit > section {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 12px 0;
+    max-height: none;
+  }
+  .fieldPair > * {
+    min-width: 0;
+  }
+  .langSplit .linePick {
+    padding: 9px;
+    font-size: 16px;
+  }
+}

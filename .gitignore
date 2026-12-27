@@ -28,3 +28,8 @@ Thumbs.db
 
 # 临时登录与上传工具（不进入源码仓库）
 _tools/
+
+# 个人盲标、仲裁决定及原始验收文本留在本机
+reviewgit-blind-*.json
+reviewgit-decision-*.json
+reviewgit-texts-*.json
