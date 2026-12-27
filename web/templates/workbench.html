@@ -13,6 +13,9 @@
     <link rel="stylesheet" href="/static/language.css" />
     <script defer src="/static/sentence.js"></script>
     <script defer src="/static/language.js"></script>
+    <link rel="stylesheet" href="/static/tree.css" />
+    <script defer src="/static/tree.js"></script>
+    <script defer src="/static/tree-editor.js"></script>
     <script defer src="/static/workbench.js"></script>
   </head>
   <body>
@@ -38,7 +41,7 @@
         <nav class="side" aria-label="工作台" id="nav"></nav>
         <div class="panel">
           <div class="pair toolbar">
-            <b id="page">项目首页</b>
+            <b id="page">项目树</b>
             <div class="row">
               <span class="tag" id="status">正在读取本地项目</span>
               <button id="update" data-act="refresh" class="link">刷新</button>
@@ -48,7 +51,7 @@
         </div>
       </section>
       <footer class="pair note">
-        <span id="scope">本地项目 · 署名仅用于记录，未连接远端仓库</span> <a href="/api/backup/db">备份数据库</a>
+        <span id="scope">本地项目 · 署名仅用于记录，未连接远端仓库</span> <a href="/api/backup/db" title="仅含主数据库。项目树个人库和浏览器草稿需另行备份">备份主数据库</a>
       </footer>
     </main>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>

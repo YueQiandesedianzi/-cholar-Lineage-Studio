@@ -1,6 +1,7 @@
 'use strict';
 
 const shapes = {
+  tree: '<path d="M4 3v16h4M4 8h4M10 4h11v6H10zM10 15h11v6H10z"/>',
   format: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   outline: '<path d="M5 5v14h4M5 11h4M11 9h9v4h-9zM11 17h9v4h-9zM3 3h6v3H3z"/>',
   read: '<path d="M4 4h16v16H4zM12 4v16M6 9h4m-4 4h4m4 0 1.5 1.5L18 10"/>',
@@ -36,6 +37,7 @@ const esc = (t) =>
 
 const $ = (q) => document.querySelector(q);
 const pages = {
+  tree: '项目树',
   task: '项目首页',
   book: '文献库',
   format: '阅读模板',
@@ -83,7 +85,7 @@ let sid,
   savedPoint,
   timer,
   busy = false;
-let page = Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'task';
+let page = Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'tree';
 const active = () =>
   project.reviews.filter((r) => ['open', 'approved', 'needs_changes'].includes(r.status));
 const section = () => project.sections.find((s) => s.id === sid);
@@ -313,6 +315,7 @@ async function load() {
   }
   if (team && ['read', 'format'].includes(page)) page = 'book';
   if (!team) await fetchStudy(page);
+  if (page === 'tree') await ProjectTree.fetchData();
   render();
 }
 function navigate(next) {
@@ -340,7 +343,7 @@ function render() {
   $('#update').classList.remove('tag');
   $('#update').textContent = team ? '同步更新' : '刷新';
   $('#scope').textContent = team
-    ? '团队稿 · 上次同步 ' + memberTime(team.synced) + ' · 个人草稿仅在此浏览器'
+    ? '团队稿 · 上次同步 ' + memberTime(team.synced) + ' · 项目树草稿保存在本机'
     : '本地项目 · 署名仅用于记录，未连接远端仓库';
   $('#identity').dataset.act = team ? 'go:sync' : 'settings';
   $('#classic').hidden = $('#tryDemo').hidden = !!team;
@@ -361,6 +364,7 @@ function render() {
    .join('')}
  <div class="person"><div class="meta">${esc(person || '还未署名')}</div>${team ? button('leaveTeam', '切回本机项目', 'link') : button('settings', '项目与署名', 'link')}</div>`;
   pane.innerHTML = {
+    tree: ProjectTree.mount,
     task: home,
     write: studioView,
     book: team ? sharedLibrary : study.legacy ? library : studyLibrary,
@@ -371,6 +375,7 @@ function render() {
     version: historyPage,
     sync: syncPage,
   }[page]();
+  if (page === 'tree') ProjectTree.ready();
   if (page === 'read') alignQuote();
   if (page === 'write' && draft) showBindings();
   if (page === 'write' || page === 'review') alignReading();
@@ -722,6 +727,7 @@ async function submit() {
     render();
     throw Error(`已收到审稿单 #${response.mr_id}，读取失败。草稿已保留，可重试或刷新审核列表。`);
   }
+  if (copy.treeId) await ProjectTree.linkReview(copy, response);
   if (draft === copy && draft.request_id === token) {
     forget(copy);
     chooseChapter(sid, blockKey);
@@ -879,7 +885,7 @@ function versions() {
      : `<div class="box stack"><h3>其他导出</h3>
  <a href="/api/export/markdown">章节证据稿 · Markdown</a>
  <a href="/api/export/cards.csv">证据表 · CSV</a><a href="/api/export/cards.json">题录与摘录 · JSON</a>
- <a href="/api/backup/db">备份整个本地数据库</a><small>备份包含文献和审稿历史，不含浏览器草稿。请妥善保管。</small>
+ <a href="/api/backup/db">备份主数据库</a><small>包含文献和审稿历史。项目树个人库和浏览器草稿需另行备份。</small>
  <a href="/classic#collaboration">查看历史、回滚与恢复工具</a></div>`
  }
  <div class="box stack"><h3>最近合稿</h3>${
@@ -928,6 +934,7 @@ function settings() {
     async (data) => {
       const next = data.get('person').trim(),
         name = data.get('title').trim();
+      if (next.length > 80) throw Error('署名最多 80 字');
       if (!next || !name) throw Error('请填写署名和综述名称');
       if (name !== title()) {
         await api(
@@ -955,6 +962,7 @@ function settings() {
           if (!memory.has(draft.key)) forget(prior);
         } else chooseChapter(sid, blockKey);
       }
+      if (page === 'tree') await ProjectTree.fetchData();
       render();
     },
   );
@@ -1041,6 +1049,7 @@ async function action(raw) {
     return;
   }
   if (!project) return;
+  if (kind === 'tree') return ProjectTree.handle(id, num);
   if (kind === 'inspectTerms') return openTermIndex();
   if (kind === 'inspectQuote') return openSentenceReview(readerState(currentRow()).quote, false);
   if (kind === 'inspectDraft') return openSentenceReview($('#body').value, true);
@@ -1118,7 +1127,10 @@ async function action(raw) {
       settings();
       break;
     case 'go':
-      if (id === 'sync') {
+      if (id === 'tree') {
+        await ProjectTree.fetchData();
+        navigate('tree');
+      } else if (id === 'sync') {
         linked = await api('/api/team');
         navigate('sync');
       } else if (id === 'review')

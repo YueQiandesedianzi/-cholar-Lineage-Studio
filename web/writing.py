@@ -95,7 +95,7 @@ def _timeline(db):
     sources = {}
     for row in db.execute("""
         SELECT s.mr_id, s.block_key, s.commit_id, m.author, c.created_at,
-               u.old_content_json, u.new_content_json, m.merged_commit_id,
+               u.old_hash, u.old_content_json, u.new_content_json, m.merged_commit_id,
                v.old_content_json AS main_old, v.new_content_json AS main_new,
                g.author AS integrator, g.created_at AS merged_at
         FROM writing_submissions s JOIN merge_requests m ON m.id=s.mr_id
@@ -117,6 +117,7 @@ def _timeline(db):
             dict(
                 base,
                 action="submit",
+                old_hash=row["old_hash"],
                 actor=row["author"],
                 at=row["created_at"],
                 before=json.loads(row["old_content_json"] or "{}").get("text", ""),

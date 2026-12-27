@@ -52,6 +52,8 @@ async function start(t) {
     '\n' +
     (await (await fetch(origin + '/static/sentence.js')).text()) + '\n' +
     (await (await fetch(origin + '/static/language.js')).text()) + '\n' +
+    (await (await fetch(origin + '/static/tree.js')).text()) + '\n' +
+    (await (await fetch(origin + '/static/tree-editor.js')).text()) + '\n' +
     (await (await fetch(origin + '/static/workbench.js')).text());
   async function open(storage = {}) {
     const log = new VirtualConsole();

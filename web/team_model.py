@@ -289,6 +289,7 @@ class Team:
         }
         if event["action"] in ("submit", "merge"):
             item.update(
+                old_hash=previous.get("hash"),
                 before=previous.get("content", {}).get("text", ""),
                 text=proposal["content"]["text"],
             )

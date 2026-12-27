@@ -221,6 +221,40 @@ def check_reading(a, b):
     print("Paragraph editing, comparison, discussion, history, ranking and mobile passed.", flush=True)
 
 
+def check_team_tree(a, b):
+    """A popup opens on the correct team. Only submitted text crosses machines."""
+    private = "只给本机作者看的讨论"
+    change = "在本节所述的条件下，"
+    click(a, "go:tree")
+    first = a.locator("#tr-page [data-sentence]").first
+    first.click()
+    with a.expect_popup() as popup:
+        click(a, "tree:edit")
+    draft = popup.value
+    draft.set_default_timeout(9000)
+    input_box = draft.locator("#tr-text")
+    input_box.fill(change + input_box.input_value())
+    draft.locator("#tr-note").fill(private)
+    draft.locator('[data-edit="use"]').click()
+    assert change in draft.locator("#body").input_value()
+    click(draft, "submit")
+    confirm(draft, secret=KEY)
+    draft.close()
+    click(b, "refresh")
+    click(b, "go:tree")
+    b.locator(".tr-leaf").filter(has_text="待审核").first.click()
+    assert change in b.locator("#tr-page").inner_text()
+    assert private not in b.locator("#tr-work").inner_text()
+    click(b, "go:review")
+    approve(b)
+    click(b, "merge")
+    click(a, "refresh")
+    click(a, "go:tree")
+    assert change in a.locator("#tr-page").inner_text()
+    a.locator(".tr-leaf").filter(has_text=private).first.wait_for()
+    print("Private tree window, cross-machine review and merge passed.", flush=True)
+
+
 def journey(lab, a, b):
     shot(a, "01-local")
     click(a, "settings")
@@ -325,6 +359,7 @@ def journey(lab, a, b):
     click(a, "refresh")
     confirm(a, secret=KEY)
     check_reading(a, b)
+    check_team_tree(a, b)
     if DIRECTORY:
         origin = a.url.split("/#")[0].rstrip("/")
         a.goto(origin + "/classic", wait_until="networkidle")
