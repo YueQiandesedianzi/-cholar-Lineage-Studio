@@ -4,13 +4,13 @@
 
 ## 系统结构
 
-浏览器和 DSH 都打开同一个本机 Flask 服务。浏览器保存未送审的草稿，SQLite 保存项目、协作历史和团队缓存。团队模式按需向私有仓库发布选定内容和审核记录。[产品流程图与模块说明](product.md) · [团队共享范围](team-sync.md) · [备份与升级](data-safety.md)
+浏览器和 DSH 都打开同一个本机 Flask 服务。浏览器保存全文写作草稿。SQLite 主库保存项目、协作历史和团队缓存，独立的个人库保存项目树草稿和对话。团队模式按需向私有仓库发布选定内容和审核记录。[产品流程图与模块说明](product.md) · [团队共享范围](team-sync.md) · [备份与升级](data-safety.md)
 
 [日常工作台](#日常工作台) · [维护工具](#维护工具) · [合成 PDF 示例](#合成-pdf-示例) · [REST API](#rest-api) · [测试](#测试与持续集成) · [打包](#打包与分发)
 
 ## 日常工作台
 
-默认入口 `/` 按工作顺序组织为「项目首页、文献库、阅读模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
+默认入口 `/` 打开项目树。其余工作台包括「项目首页、文献库、阅读模板、原文核验、写作大纲、全文写作、审核、协作与版本、团队同步」。从 DSH 进入同一页面。旧书签 `/#overview` 会打开维护工具中的框架页。合成示例保留在 `/demo/#overview`。
 
 - 浏览器草稿按资料库与署名区分。关闭隐私模式、清除站点数据或切换端口前下载草稿。数据库备份不含这些草稿。
 - 选一章，在正文光标处插入 `[证据 #1]` 一类的标记。送审前确认所引证据已核验并挂在本章。再修改时，旧批准不计入新提交。
@@ -138,6 +138,16 @@ Content-Type: application/json
 `new_content: null` 表示删除单元，且必须显式给出 `new_content`。若携带 `old_hash` 或 `old_content`，服务端会核对分支当前版本，避免覆盖过期编辑。重复键、空提交、空说明与无变化提交都会被拒绝。
 
 ## REST API
+
+### 项目树
+
+三个接口只接受本机 JSON POST。请求需包含 `project_id`、`author`，团队模式还要带当前 `binding`。同一台电脑上的署名只作记录区分。
+
+| 接口 | 作用 |
+| --- | --- |
+| `/api/tree/list` | 列出本项目当前署名的个人草稿和本机密钥配置状态 |
+| `/api/tree/save` | 保存草稿、原位置和讨论。以 `revision` 检查并发，发生冲突返回 409，原窗口可另存 |
+| `/api/tree/ask` | 仅在作者请求时调用本机 DSH，按[发送范围](zotero-imrad.md#配置-dsh)返回建议。不会直接写入正文 |
 
 ### 章节写作与数据保护
 
@@ -273,7 +283,7 @@ npm install --no-save --package-lock=false jsdom@26.1.0
 node --test web/tests/workbench.test.cjs web/tests/sentence.test.cjs dsh-plugin/analysis.test.mjs
 ```
 
-浏览器回归另需 Python Playwright 和 Chromium。运行 `python web/tests/check_study_ui.py` 测试选文、核验和写作，`python web/tests/check_team_ui.py` 测试双人交接。使用 `REVIEWGIT_CHROMIUM` 指定可执行文件，`REVIEWGIT_CAPTURE_DIR` 指定截图目录。
+浏览器回归另需 Python Playwright 和 Chromium。运行 `python web/tests/check_study_ui.py` 测试选文、核验和写作，`python web/tests/check_team_ui.py` 测试双人交接，`python web/tests/check_tree_ui.py` 测试两份并行草稿、讨论隔离、差异对比与转交。使用 `REVIEWGIT_CHROMIUM` 指定可执行文件，`REVIEWGIT_CAPTURE_DIR` 指定截图目录。
 
 覆盖范围：分支隔离、无关 / 相同修改合并、三种冲突解决、审核门槛与失效、内联评论、章节与段落投影、删除侧冲突、标签不可变性、回滚保护、摘录硬闸门、核验撤回与审计留痕、分支差异端点、题录导入与去重、导出与导出前校验、健康检查与备份恢复。
 

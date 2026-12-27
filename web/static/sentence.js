@@ -269,5 +269,8 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { inspectSentences };
-  else globalThis.inspectSentences = inspectSentences;
+  else {
+    globalThis.inspectSentences = inspectSentences;
+    globalThis.sentenceSpans = split;
+  }
 })();

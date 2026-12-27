@@ -40,6 +40,8 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                            cwd=ROOT, check=True, capture_output=True)
             root = Path(temp) / "reviewgit-plugin/reviewgit"
             for file in ("README.md", "scripts/launch.py", "web/writing.py", "web/reading.py",
+                         "web/tree_api.py", "web/tree_ai.py", "web/tree_store.py",
+                         "web/static/tree.js", "web/static/tree-editor.js", "web/static/tree.css",
                          "web/templates/workbench.html", "web/static/workbench.js",
                          "web/terminology.py", "web/static/language.js", "web/static/sentence.js",
                          "web/static/pdf-worker-compat.mjs", "web/static/language.css",
@@ -110,6 +112,7 @@ class CollaborationHttpSmokeTest(unittest.TestCase):
                             self.assertIn("和同伴一起写文献综述", html)
                             self.assertIn('href="/classic"', html)
                             for asset in ("/static/workbench.js", "/static/workbench.css",
+                                          "/static/tree.js", "/static/tree-editor.js", "/static/tree.css",
                                           "/static/studio.js", "/static/studio.css",
                                           "/static/advanced.css"):
                                 with urllib.request.urlopen(self.base_url + asset, timeout=2) as response:

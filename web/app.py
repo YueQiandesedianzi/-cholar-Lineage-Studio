@@ -17,6 +17,7 @@ from flask import Flask, Response, g, jsonify, request, render_template
 from collaboration import (COLLABORATION_SCHEMA, record_audit, register_collaboration,
                            evidence_revision, migrate_mounts, projection_report, version_live_edits)
 from writing import WRITING_SCHEMA, register_writing
+from tree_api import register_tree
 from team_api import TEAM_SCHEMA, register_team
 from reading import READING_SCHEMA, register_reading
 from terminology import TERM_SCHEMA, register_terms
@@ -761,6 +762,7 @@ register_writing(app, get_db)
 register_team(app, get_db)
 register_reading(app, get_db)
 register_terms(app, get_db)
+register_tree(app, get_db, lambda: DB_PATH)
 
 
 if __name__ == "__main__":

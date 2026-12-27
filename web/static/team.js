@@ -31,9 +31,9 @@ async function switchProject(state, password = '') {
   study.legacy = false;
   project = mr = draft = sid = cardId = paperId = blockKey = savedPoint = null;
   filter = 'all';
-  page = 'task';
+  page = 'tree';
   await load();
-  navigate('task');
+  navigate('tree');
 }
 
 async function exchangeTeam(action, data, requestId = uid()) {

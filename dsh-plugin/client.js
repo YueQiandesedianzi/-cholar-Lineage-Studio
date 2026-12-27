@@ -15,8 +15,8 @@ window.__ModuleLoader__.load({
     function isProjectAddress(value, overview) {
       try {
         const url = new URL(value);
-        return url.protocol === overview.protocol && ['127.0.0.1', 'localhost'].includes(url.hostname)
-          && url.port === overview.port && url.pathname === overview.pathname && !url.username && !url.password;
+        return url.origin === overview.origin && url.pathname === overview.pathname
+          && url.search === overview.search && !url.username && !url.password;
       } catch {
         return false;
       }
@@ -31,59 +31,35 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function waitForSession(mounted, sessionId) {
-      if (mounted.getSnapshot() === sessionId) return Promise.resolve(true);
-      return new Promise(resolve => {
-        const unsubscribe = mounted.subscribe(() => {
-          if (mounted.getSnapshot() === sessionId) finish(true);
-        });
-        const timer = setTimeout(() => finish(false), 2500);
-        function finish(found) {
-          clearTimeout(timer);
-          unsubscribe();
-          resolve(found);
-        }
-      });
-    }
-
     return {
-      inject: ['slots', 'sidebarRight', 'uiWorkspace', 'locale'],
+      inject: ['slots', 'sidebarRight', 'locale'],
       apply(ctx) {
         const sidebar = ctx.sidebarRight;
         const browserText = ctx.locale.bind('sidebarBrowser');
         // Track newly created tabs until Browser writes their first address checkpoint.
         const opening = new Map();
-        let lastProjectTab;
-
         function findProjectTab(current, overview) {
-          const browserTabs = sidebar.openTabs.getSnapshot().filter(tab => tab.kind === 'browser');
-          const bySession = new Map();
-          const matches = browserTabs.filter(({ sessionId, tabId }) => {
-            if (!bySession.has(sessionId)) bySession.set(sessionId, savedBrowserTabs(sessionId));
-            const state = bySession.get(sessionId)[tabId];
+          const saved = savedBrowserTabs(current);
+          const matches = sidebar.openTabs.getSnapshot().filter(({ kind, sessionId, tabId }) => {
+            if (kind !== 'browser' || sessionId !== current) return false;
+            const state = saved[tabId];
             if (state) {
               if (opening.get(sessionId) === tabId) opening.delete(sessionId);
               return isProjectAddress(state.entries?.[state.index]?.url, overview);
             }
             return opening.get(sessionId) === tabId;
           });
-          return matches.find(tab => tab.sessionId === current && tab.tabId === sidebar.active()?.id)
-            ?? matches.find(tab => tab.sessionId === current)
-            ?? matches.find(tab => tab.sessionId === lastProjectTab?.sessionId && tab.tabId === lastProjectTab.tabId)
-            ?? matches[0];
+          return matches.find(tab => tab.tabId === sidebar.active()?.id) ?? matches[0];
         }
 
-        async function openProject(overviewUrl) {
+        function openProject(overviewUrl, current) {
+          if (!current || sidebar.mounted.getSnapshot() !== current) return 'noSession';
           const overview = new URL(overviewUrl);
-          const current = sidebar.mounted.getSnapshot();
           const existing = findProjectTab(current, overview);
           if (existing) {
             const { sessionId, tabId } = existing;
-            if (current !== sessionId) ctx.uiWorkspace.openSession(sessionId);
-            if (!await waitForSession(sidebar.mounted, sessionId)) return 'tabFailed';
             if (!sidebar.isExpanded()) sidebar.toggleExpanded();
             sidebar.focus(tabId);
-            lastProjectTab = existing;
             // DSH keeps a healthy tab as-is. Restore failed or suspended Browser content in that tab.
             requestAnimationFrame(() => {
               requestAnimationFrame(() => {
@@ -101,13 +77,11 @@ window.__ModuleLoader__.load({
             });
             return null;
           }
-          if (!current) return 'noSession';
           const before = sidebar.active()?.id;
           sidebar.openTab('browser', { params: { url: overviewUrl } });
           const active = sidebar.active();
           if (active?.kind === 'browser' && active.id !== before) {
             opening.set(current, active.id);
-            lastProjectTab = { sessionId: current, tabId: active.id };
           }
           return null;
         }
@@ -118,6 +92,7 @@ window.__ModuleLoader__.load({
 
           async function checkAndOpen() {
             if (busy.current) return;
+            const current = sidebar.mounted.getSnapshot();
             busy.current = true;
             setState({ status: 'checking' });
             try {
@@ -130,7 +105,7 @@ window.__ModuleLoader__.load({
                 setState(result);
               } else if (result.status === 'ready') {
                 try {
-                  const error = await openProject(result.overviewUrl);
+                  const error = openProject(result.overviewUrl, current);
                   setState(error ? { status: error } : null);
                 } catch {
                   setState({ status: 'tabFailed' });
