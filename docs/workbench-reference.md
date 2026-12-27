@@ -341,4 +341,4 @@ python scripts/package.py --output-dir path/to/distribution
 
 - **Token 赞助**：本项目获得**玻尔（Bohrium）**赞助的 Token 支持，谨致谢意。
 - **许可**：MIT，见 [LICENSE](../LICENSE)。
-- **公开仓库**：[ReviewGit](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio)。
+- **公开仓库**：[ReviewGit](https://github.com/YueQiandesedianzi/ReviewGit)。

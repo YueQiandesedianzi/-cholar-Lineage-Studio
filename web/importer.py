@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-CROSSREF_UA = "ReviewGit/0.2 (https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio)"
+CROSSREF_UA = "ReviewGit/0.2 (https://github.com/YueQiandesedianzi/ReviewGit)"
 
 
 # ---------- 通用 ----------

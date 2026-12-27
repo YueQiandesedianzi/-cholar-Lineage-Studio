@@ -1,7 +1,7 @@
 # ReviewGit
 
-[![Tests](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/tests.yml)
-[![Pylint](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/actions/workflows/pylint.yml)
+[![Tests](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/tests.yml/badge.svg)](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/tests.yml)
+[![Pylint](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/pylint.yml/badge.svg)](https://github.com/YueQiandesedianzi/ReviewGit/actions/workflows/pylint.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **ReviewGit 是一款面向科研团队的综述协作写作工具。** 连接本机 Zotero 核验原文，在项目树中分章改稿、比较版本、审核合稿。
@@ -16,7 +16,7 @@
 
 ## 快速开始
 
-准备 Python 3.10 或更高版本。[下载源码 ZIP](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio/archive/refs/heads/main.zip) 并解压，在能同时看到 `scripts` 和 `web` 的目录中打开终端。已有项目请先[备份并在副本上升级](docs/data-safety.md)。
+准备 Python 3.10 或更高版本。[下载源码 ZIP](https://github.com/YueQiandesedianzi/ReviewGit/archive/refs/heads/main.zip) 并解压，在能同时看到 `scripts` 和 `web` 的目录中打开终端。已有项目请先[备份并在副本上升级](docs/data-safety.md)。
 
 ```bash
 python -m pip install -r web/requirements.txt
