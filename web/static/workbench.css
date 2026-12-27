@@ -223,11 +223,6 @@ button b {
   width: 38px;
   height: 38px;
 }
-.brand small {
-  font: 500 15px Georgia;
-  color: var(--d);
-  letter-spacing: 0;
-}
 #root {
   max-width: 1400px;
   padding: 0 3.5% 46px;

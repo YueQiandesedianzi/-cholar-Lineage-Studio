@@ -132,7 +132,7 @@ export function startAnalysis(ctx) {
   if (!key || !/^[a-zA-Z0-9]{24,}$/.test(key) || !provider || !model) return;
   ctx.effect(() => {
     const server = createAnalysisServer(ctx.llm, provider, model, key);
-    server.on('error', () => console.warn('溯文分析服务无法启动，请检查本地端口 23121'));
+    server.on('error', () => console.warn('ReviewGit 分析服务无法启动，请检查本地端口 23121'));
     server.listen(23121, '127.0.0.1');
     return () => server.close();
   });

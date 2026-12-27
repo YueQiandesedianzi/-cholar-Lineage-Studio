@@ -208,7 +208,7 @@ async function start() {
       return help('两位独立标注人和仲裁人需用三个不同署名。');
     initialize(name, files, await Promise.all(contents.map(hash)));
   } catch {
-    help('标注文件无法读取，请选择溯文导出的原始 JSON。');
+    help('标注文件无法读取，请选择 ReviewGit 导出的原始 JSON。');
   }
 }
 let epoch = 0;

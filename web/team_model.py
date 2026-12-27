@@ -145,7 +145,7 @@ class Team:
     """A project's numeric IDs are allocated in one remote sequence, never per device."""
 
     def __init__(self, root):
-        require(root["version"] == 1, "请升级溯文后再打开此团队")
+        require(root["version"] == 1, "请升级 ReviewGit 后再打开此团队")
         self.id = string(root, "project_id")
         require(re.fullmatch(r"team-[a-f0-9]{32}", self.id), "项目标识无效")
         self.title = string(root, "title")

@@ -29,7 +29,7 @@
 | 方法 | 地址 | 约定 |
 | --- | --- | --- |
 | GET | `/api/zotero/collections`、`/api/zotero/items` | 本机个人库，后者接受 `q`、`collection` 和 `start` |
-| POST | `/api/zotero/select` | `key` 指定题录，可选 `attachment` 必须为该条目的 PDF。只向溯文本机库写入快照 |
+| POST | `/api/zotero/select` | `key` 指定题录，可选 `attachment` 必须为该条目的 PDF。只向 ReviewGit 本机库写入快照 |
 | GET | `/api/reading/<pid>` | IMRaD 及图注候选、建议、人工状态、字段版本和本机连接配置状态 |
 | GET | `/api/reading/<pid>/pdf` | 必须带 `X-ReviewGit-Preview: 1`，按已选条目验证索引并只读预览本机托管文件 |
 | POST | `/api/reading/<pid>` | 传 `slot, actor, quote, revision`。`action` 可取 `analyze, suggest, approve`。建议用 `note`，确认需 `claim`、`checked: true`。过期版本返回 409 |
@@ -328,7 +328,7 @@ python scripts/package.py --output-dir path/to/distribution
 | 现象 | 原因与处理 |
 |---|---|
 | 启动后页面空白或 500 | 多半是依赖缺失：`python -m pip install -r web/requirements.txt` |
-| DSH 提示服务已停止 | 在项目目录启动溯文，确认 `REVIEWGIT_DSH_PORT` 与启动端口一致，点击「重新检查并打开」。更改环境变量后重启 DSH。 |
+| DSH 提示服务已停止 | 在项目目录启动 ReviewGit，确认 `REVIEWGIT_DSH_PORT` 与启动端口一致，点击「重新检查并打开」。更改环境变量后重启 DSH。 |
 | 想换一个独立的数据库 | 启动前将 `REVIEWGIT_DB` 设为所选的数据库路径；启动器与 `seed.py` 会用同一路径 |
 | 「协作与版本」里没有分支 | 协作表在**首次访问协作接口时**创建，并以现有卡片与章节引导 `main` 根提交 |
 | 提取结果像是"复制了摘要句子" | 先看文献是否只有摘要。维护工具按原句摘录，写作台「原文核验」可手写转述或按需请 DSH 分析。 |
@@ -341,4 +341,4 @@ python scripts/package.py --output-dir path/to/distribution
 
 - **Token 赞助**：本项目获得**玻尔（Bohrium）**赞助的 Token 支持，谨致谢意。
 - **许可**：MIT，见 [LICENSE](../LICENSE)。
-- **公开仓库**：[YueQiandesedianzi/-cholar-Lineage-Studio](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio)。
+- **公开仓库**：[ReviewGit](https://github.com/YueQiandesedianzi/-cholar-Lineage-Studio)。

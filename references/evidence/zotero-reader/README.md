@@ -14,7 +14,7 @@
 | 指针选中和键盘导航 | [annotations-view.js · L178-L216](https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/src/common/components/sidebar/annotations-view.js#L178-L216) |
 | 点击批注后的选择回调 | [annotations-view.js · L302-L325](https://github.com/zotero/reader/blob/bd8fdb86dc88fbce38fc4496195f0b67a6643470/src/common/components/sidebar/annotations-view.js#L302-L325) |
 
-## 在溯文中的对应实现
+## 在 ReviewGit 中的对应实现
 
 source() 从已导入文本中找到摘录并标注第一处命中。showCitation() 在光标处插入编号，版本记录保存引用指纹。
 

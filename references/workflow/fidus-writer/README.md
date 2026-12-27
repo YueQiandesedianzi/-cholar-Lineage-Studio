@@ -14,7 +14,7 @@
 | 拒绝修订 | [reject.ts · L1-L36](https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/src/track/reject.ts#L1-L36) |
 | 应用拒绝事务 | [reject.ts · L137-L154](https://github.com/fiduswriter/fiduswriter-editor-ts/blob/f385c2ecaf56e90939c6e93e35165dd13e03b5b2/src/track/reject.ts#L137-L154) |
 
-## 在溯文中的对应实现
+## 在 ReviewGit 中的对应实现
 
 revisionPanel() 展示送审正文、团队稿与证据。create_review() 将意见锚定到变更单元和来源提交。重新送审，先前批准不再计入。
 

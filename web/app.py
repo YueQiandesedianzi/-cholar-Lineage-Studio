@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Σcholar Lineage Studio —— 导入 → 提取 → 核验 → 框架 → 协作与版本。
+"""ReviewGit · 导入 → 提取 → 核验 → 框架 → 协作与版本。
 单进程 Flask + SQLite。AI 提取为 Mock 规则抽取（抽取真实原文子串），
 接口预留真实 LLM 替换点（见 mock_extract 注释）。
 collaboration.py 提供本地单项目的 ChangeUnit 历史与三方合并，接口见 README.md。

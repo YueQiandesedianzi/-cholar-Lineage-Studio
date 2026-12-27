@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>溯文 · 开源交互案例库</title>
+    <title>ReviewGit · 开源交互案例库</title>
     <style>
       * {
         box-sizing: border-box;
@@ -148,9 +148,9 @@
     </style>
   </head>
   <body>
-    <header><b>溯文　ReviewGit</b><small>四个开源项目 · 2026-12-27 核对</small></header>
+    <header><b>ReviewGit</b><small>四个开源项目 · 2026-12-27 核对</small></header>
     <h1>一条论断怎样从原文进入团队稿</h1>
-    <p>从手头的任务出发，查看交互思路、源码和一个可以在溯文重做的试验。</p>
+    <p>从手头的任务出发，查看交互思路、源码和一个可以在 ReviewGit 重做的试验。</p>
     <nav aria-label="案例切换">
       <a href="#case-0">送审与交稿</a><a href="#case-1">回查原句</a><a href="#case-2">逐条核验</a
       ><a href="#case-3">修订与复审</a><a href="#all">全部案例</a>
@@ -165,12 +165,12 @@
           <span>作者草稿</span><i>›</i><span>送审 #7</span><i>›</i><span>核验通过</span><i>›</i
           ><span>已入团队稿</span>
         </div>
-        <small>溯文中的流程示意</small>
+        <small>ReviewGit 中的流程示意</small>
         <h3>读上游实现</h3>
         <p>
           看未发布条目如何进入工作流，卡片如何根据发布条件切换按钮，再沿着动作读到后端调用。界面先显示送审进度，只有服务返回审稿单编号才显示已送审。
         </p>
-        <h3>对应到溯文</h3>
+        <h3>对应到 ReviewGit</h3>
         <p>nextAction() 生成下一步，submit() 先保存请求，_submit() 在同一事务中记录源提交、审稿单和回执。</p>
         <a href="../web/writing.py">web/writing.py</a>
       </article>
@@ -223,12 +223,12 @@
           <span>[证据 #1]</span><i>›</i><span>合成报告 A</span><i>›</i><span>命中原句</span><i>›</i
           ><span>核对 23 °C</span>
         </div>
-        <small>溯文中的流程示意</small>
+        <small>ReviewGit 中的流程示意</small>
         <h3>读上游实现</h3>
         <p>
           先看阅读器如何按标签、颜色或作者筛选批注，再看指针与键盘如何改变选中项。回查时要保留正文和光标。
         </p>
-        <h3>对应到溯文</h3>
+        <h3>对应到 ReviewGit</h3>
         <p>
           source() 从已导入文本中找到摘录并标注第一处命中。showCitation()
           在光标处插入编号，版本记录保存引用指纹。
@@ -283,12 +283,12 @@
           <span>待核验</span><i>›</i><span>阅读摘要</span><i>›</i><span>通过或驳回</span><i>›</i
           ><span>可重新核验</span>
         </div>
-        <small>溯文中的流程示意</small>
+        <small>ReviewGit 中的流程示意</small>
         <h3>读上游实现</h3>
         <p>
-          从筛选页观察标题、摘要与按钮的位置，再读决定函数、两个按钮的互斥状态和修改决定的入口。溯文保留驳回、重核和修改论断的路径。
+          从筛选页观察标题、摘要与按钮的位置，再读决定函数、两个按钮的互斥状态和修改决定的入口。ReviewGit 保留驳回、重核和修改论断的路径。
         </p>
-        <h3>对应到溯文</h3>
+        <h3>对应到 ReviewGit</h3>
         <p>
           library() 呈现候选清单和一张选中卡。verify_card()
           校验原文、核验动作和版本，旧页面的过期决定会被拒绝。
@@ -341,12 +341,12 @@
           <span>正文 v1</span><i>›</i><span>退回补温度</span><i>›</i><span>补充原文</span><i>›</i
           ><span>v2 重新审核</span>
         </div>
-        <small>溯文中的流程示意</small>
+        <small>ReviewGit 中的流程示意</small>
         <h3>读上游实现</h3>
         <p>
           对照接受和拒绝修订的实现。二者都需要定位编辑器中的修改标记，再作为编辑事务应用。分章节写作可以先把意见锚定到提交和段落，再考虑字词级修订。
         </p>
-        <h3>对应到溯文</h3>
+        <h3>对应到 ReviewGit</h3>
         <p>
           revisionPanel() 展示送审正文、团队稿与证据。create_review()
           将意见锚定到变更单元和来源提交。重新送审，先前批准不再计入。
